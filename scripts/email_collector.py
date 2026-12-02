@@ -37,9 +37,22 @@ from email import message_from_bytes
 from email.header import decode_header
 from email.utils import parsedate_to_datetime
 from html import unescape
+from getpass import getpass
 from typing import Any, Dict, List, Optional, Tuple
 
-VERSION = "1.0.0"
+VERSION = "1.2.0"
+
+
+def _tolerant_stdio() -> None:
+    """中文 Windows 管道输出默认 GBK，遇到 emoji 会抛 UnicodeEncodeError；改为替换，不让输出崩掉取料。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
+_tolerant_stdio()
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -69,6 +82,7 @@ BUILTIN_IMAP = {
     "126.com": ("网易 126 邮箱", "imap.126.com", 993, "卡片 2 · 网易个人邮箱", "auth_code", False),
     "yeah.net": ("网易 yeah.net 邮箱", "imap.yeah.net", 993, "卡片 2 · 网易个人邮箱", "auth_code", False),
     "vip.163.com": ("网易 VIP 163 邮箱", "imap.vip.163.com", 993, "卡片 2 · 网易个人邮箱", "auth_code", False),
+    "vip.126.com": ("网易 VIP 126 邮箱", "imap.vip.126.com", 993, "卡片 2 · 网易个人邮箱", "auth_code", False),
     "188.com": ("网易 188 邮箱", "imap.188.com", 993, "卡片 2 · 网易个人邮箱", "auth_code", False),
     "gmail.com": ("Gmail 个人邮箱", "imap.gmail.com", 993, "卡片 6 · Gmail 个人", "auth_code", False),
     "googlemail.com": ("Gmail 个人邮箱", "imap.gmail.com", 993, "卡片 6 · Gmail 个人", "auth_code", False),
@@ -77,7 +91,7 @@ BUILTIN_IMAP = {
     "live.com": ("微软个人邮箱（已停用密码连 IMAP）", None, 993, "卡片 7 · 微软/谷歌兜底", "client_export", False),
 }
 
-ID_COMMAND_DOMAINS = ("163.com", "126.com", "yeah.net", "vip.163.com", "188.com")
+ID_COMMAND_DOMAINS = ("163.com", "126.com", "yeah.net", "vip.163.com", "vip.126.com", "188.com")
 
 
 # ============================================================
@@ -308,7 +322,8 @@ def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
             "route": "auth_code",
             "card": "卡片 3 · 阿里邮箱 / 钉钉企业邮箱",
             "manual_host_required": True,
-            "notes": "需管理员先放行三方客户端；员工生成「三方客户端安全密码」；把 IMAP 收取范围从近30天改成全部。",
+            "notes": "管理员先在域管后台「安全 → 账号安全 → 访问策略」把该账号加为「三方客户端访问策略」例外（5 分钟生效）；"
+                     "员工生成「三方客户端安全密码」；IMAP 收取邮件范围改成全部。香港用 imaphk.qiye.aliyun.com，信创版用 imap.xc.aliyun.com。",
         }
     if "exmail.qq.com" in joined or "mxbiz1.qq.com" in joined or "mxbiz2.qq.com" in joined:
         return {
@@ -318,17 +333,18 @@ def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
             "route": "auth_code",
             "card": "卡片 4 · 腾讯企业邮箱",
             "manual_host_required": True,
-            "notes": "必须手动填 imap.exmail.qq.com；绑定微信后生成「客户端专用密码」，并将收取范围改为全部。",
+            "notes": "管理员先在企业微信后台把成员加进 IMAP/SMTP 服务范围；本人开启 IMAP、生成「客户端专用密码」、"
+                     "收取选项改为全部。境外用 hwimap.exmail.qq.com。",
         }
     if "qiye163mx" in joined or "netease" in joined or "qiye.163.com" in joined:
         return {
             "provider": "网易企业邮箱",
-            "imap_host": "imap.qiye.163.com",
+            "imap_host": "imaphz.qiye.163.com",
             "imap_port": 993,
             "route": "auth_code",
             "card": "卡片 5 · 网易企业邮箱",
             "manual_host_required": True,
-            "notes": "必须手动填 imap.qiye.163.com；需先绑手机，生成「客户端授权密码」。",
+            "notes": "服务器是 imaphz.qiye.163.com；在「设置 → 账户与安全 → 客户端设置」生成客户端授权码，收取范围默认近 30 天要改成全部。",
         }
     if "protection.outlook.com" in joined:
         return {
@@ -350,15 +366,25 @@ def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
             "manual_host_required": True,
             "notes": "Google Workspace 自 2025-05 起停用密码登录，请走 Google Takeout 或 Thunderbird 导出后用 import-local。",
         }
-    if "feishu.cn" in joined or "larksuite.com" in joined:
+    if "feishu.cn" in joined:
         return {
             "provider": "飞书邮箱",
+            "imap_host": "imap.feishu.cn",
+            "imap_port": 993,
+            "route": "auth_code",
+            "card": "卡片 8 · 飞书邮箱",
+            "manual_host_required": True,
+            "notes": "需管理员先在飞书管理后台开启「第三方邮箱客户端」；成员只能在飞书桌面端生成专用密码。",
+        }
+    if "larksuite.com" in joined:
+        return {
+            "provider": "Lark 邮箱（飞书海外版）",
             "imap_host": None,
             "imap_port": 993,
             "route": "check_admin_or_export",
-            "card": "速查表 · 飞书邮箱（建议查官方最新帮助）",
+            "card": "卡片 8 · 飞书邮箱（海外版服务器地址以专用密码弹窗里显示的为准）",
             "manual_host_required": True,
-            "notes": "需管理员确认是否允许三方客户端密码及 IMAP 地址；不开放时走客户端导出兜底。",
+            "notes": "需管理员开启第三方邮箱客户端；服务器地址以生成专用密码时页面显示的为准。",
         }
     return None
 
@@ -482,6 +508,7 @@ class ReadonlySearchClient:
         self._current: Optional[str] = None
         self._full_cache: Dict[Tuple[Optional[str], str], bytes] = {}
         self._cache_bytes = 0
+        self.folder_flags: Dict[str, str] = {}
         self.failed: List[Tuple[Optional[str], str]] = []
         self.truncated: List[Dict[str, Any]] = []
 
@@ -588,7 +615,24 @@ class ReadonlySearchClient:
                 continue
             if "\\Noselect" in flags or "\\NonExistent" in flags:
                 continue
+            self.folder_flags[raw] = flags
             out.append((raw, decode_imap_utf7(raw)))
+        return out
+
+    def fetch_structures(self, uids: List[str], chunk: int = 40) -> Dict[str, Any]:
+        """只取 BODYSTRUCTURE（附件名/大小/类型），不下载正文和附件内容。"""
+        out: Dict[str, Any] = {}
+        for i in range(0, len(uids), chunk):
+            batch = [str(u) for u in uids[i:i + chunk]]
+            data = self._fetch_batch(batch, "(UID BODYSTRUCTURE)")
+            if data is not None:
+                for resp in parse_fetch_responses(data):
+                    uid = resp.get("UID")
+                    if uid and resp.get("BODYSTRUCTURE") is not None:
+                        out[str(uid)] = resp["BODYSTRUCTURE"]
+            for uid in batch:
+                if uid not in out:
+                    self.failed.append((self._current, uid))
         return out
 
     def try_search(self, crit: List[Any]) -> Tuple[bool, List[bytes]]:
@@ -656,6 +700,184 @@ class ReadonlySearchClient:
             return ""
         snippet, _ = extract_parts(message_from_bytes(raw))
         return snippet
+
+
+# ============================================================
+# 3b. BODYSTRUCTURE 解析（列清单时用，不下载整封信）
+# ============================================================
+_LITERAL_TAIL = re.compile(rb"\{\d+\}\s*$")
+_ATOM_RE = re.compile(rb'[^\s()"]+')
+
+
+class _Literal(bytes):
+    """IMAP 字面量 {n}：内容原样保留。"""
+
+
+def _tokenize_fetch(data: List[Any]) -> List[Any]:
+    tokens: List[Any] = []
+
+    def scan(buf: bytes) -> None:
+        i, n = 0, len(buf)
+        while i < n:
+            c = buf[i:i + 1]
+            if c.isspace():
+                i += 1
+            elif c in (b"(", b")"):
+                tokens.append(c.decode())
+                i += 1
+            elif c == b'"':
+                j, out = i + 1, bytearray()
+                while j < n and buf[j:j + 1] != b'"':
+                    if buf[j:j + 1] == b"\\" and j + 1 < n:
+                        j += 1
+                    out += buf[j:j + 1]
+                    j += 1
+                tokens.append(_Literal(bytes(out)))
+                i = j + 1
+            else:
+                m = _ATOM_RE.match(buf, i)
+                tokens.append(m.group(0).decode(errors="ignore"))
+                i = m.end()
+
+    for item in data or []:
+        if isinstance(item, tuple):
+            head = item[0] if isinstance(item[0], bytes) else b""
+            scan(_LITERAL_TAIL.sub(b"", head))
+            tokens.append(_Literal(item[1] if isinstance(item[1], bytes) else b""))
+        elif isinstance(item, bytes):
+            scan(item)
+    return tokens
+
+
+def _parse_sexpr(tokens: List[Any], i: int) -> Tuple[Any, int]:
+    tok = tokens[i]
+    if tok == "(":
+        out: List[Any] = []
+        i += 1
+        while i < len(tokens) and tokens[i] != ")":
+            val, i = _parse_sexpr(tokens, i)
+            out.append(val)
+        return out, i + 1
+    if isinstance(tok, _Literal):
+        return decode_bytes(bytes(tok), "utf-8"), i + 1
+    return (None if tok.upper() == "NIL" else tok), i + 1
+
+
+def parse_fetch_responses(data: List[Any]) -> List[Dict[str, Any]]:
+    """把 imaplib 的 FETCH 返回（含字面量元组）解析成 [{'UID': '7', 'BODYSTRUCTURE': [...]}, ...]。"""
+    tokens = _tokenize_fetch(data)
+    out: List[Dict[str, Any]] = []
+    i = 0
+    while i < len(tokens):
+        if tokens[i] == "(":
+            try:
+                items, i = _parse_sexpr(tokens, i)
+            except (IndexError, AttributeError):
+                break
+            resp: Dict[str, Any] = {}
+            for k in range(0, len(items) - 1, 2):
+                if isinstance(items[k], str):
+                    resp[items[k].upper()] = items[k + 1]
+            out.append(resp)
+        else:
+            i += 1
+    return out
+
+
+def _param_dict(raw: Any) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    if isinstance(raw, list):
+        for k in range(0, len(raw) - 1, 2):
+            if isinstance(raw[k], str) and isinstance(raw[k + 1], str):
+                out[raw[k].lower()] = raw[k + 1]
+    return out
+
+
+def _param_filename(params: Dict[str, str], key: str) -> Optional[str]:
+    """支持普通值、RFC 2231（key*= / key*0*=）和 RFC 2047 编码。"""
+    from urllib.parse import unquote
+    if key in params:
+        return decode_str(params[key])
+    pieces = sorted(
+        (k for k in params if k == key + "*" or re.match(re.escape(key) + r"\*\d+\*?$", k)),
+        key=lambda k: int(re.sub(r"\D", "", k) or 0),
+    )
+    if not pieces:
+        return None
+    charset = "utf-8"
+    text = ""
+    for idx, k in enumerate(pieces):
+        v = params[k]
+        encoded = k.endswith("*")
+        if idx == 0 and encoded and v.count("'") >= 2:
+            charset, _, v = v.split("'", 2)
+            charset = charset or "utf-8"
+        text += unquote(v, encoding=charset, errors="replace") if encoded else v
+    return text
+
+
+def structure_to_attachments(node: Any) -> List[Dict[str, Any]]:
+    """按 extract_parts 的同一套规则，从 BODYSTRUCTURE 推出附件/内嵌图清单（大小为估算值）。"""
+    raw_items: List[Dict[str, Any]] = []
+
+    def walk(n: Any) -> None:
+        if not isinstance(n, list) or not n:
+            return
+        if isinstance(n[0], list):
+            for child in n:
+                if isinstance(child, list):
+                    walk(child)
+            return
+        if len(n) < 7:
+            return
+        maintype = (n[0] or "").lower()
+        subtype = (n[1] or "").lower()
+        if maintype == "message" and subtype == "rfc822" and len(n) > 8:
+            walk(n[8])
+            return
+        params = _param_dict(n[2])
+        cid = (n[3] or "").strip().strip("<>").lower()
+        encoding = (n[5] or "").lower()
+        try:
+            size = int(n[6] or 0)
+        except (TypeError, ValueError):
+            size = 0
+        ext = 8 if maintype == "text" else 7
+        disp_raw = n[ext + 1] if len(n) > ext + 1 else None
+        disp, disp_params = "", {}
+        if isinstance(disp_raw, list) and disp_raw:
+            disp = (disp_raw[0] or "").lower()
+            disp_params = _param_dict(disp_raw[1] if len(disp_raw) > 1 else None)
+        fname = _param_filename(disp_params, "filename") or _param_filename(params, "name")
+        if disp != "attachment" and not fname and maintype == "text":
+            return
+        if encoding == "base64":
+            size = size * 3 // 4
+        raw_items.append({"maintype": maintype, "subtype": subtype, "disp": disp,
+                          "fname": fname, "cid": cid, "size": size})
+
+    walk(node)
+    atts: List[Dict[str, Any]] = []
+    for idx, item in enumerate(raw_items, 1):
+        raw_name = item["fname"] or "unnamed-%d.%s" % (idx, item["subtype"] or "bin")
+        if item["disp"] == "attachment":
+            kind = "attachment"
+        elif item["disp"] == "inline" or item["cid"] or (not item["fname"] and item["maintype"] == "image"):
+            kind = "inline"
+        else:
+            kind = "attachment"
+        atts.append({
+            "filename": safe_filename(raw_name, "attachment-%d.bin" % idx),
+            "kind": kind,
+            "bytes": item["size"],
+            "sha256": None,
+            "saved_to": None,
+            "saved_name": None,
+            "duplicate_of": None,
+            "skipped": None,
+            "warning": None,
+        })
+    return atts
 
 
 # ============================================================
@@ -914,6 +1136,10 @@ def build_criteria(a) -> Optional[List[Any]]:
     return parts or None
 
 
+def header_message_id(msg) -> str:
+    return (msg.get("Message-ID") or "").strip().strip("<>").strip().lower()
+
+
 def header_matches(row: Dict[str, Any], a) -> bool:
     if a.unread and "\\Seen" in row["flags"]:
         return False
@@ -952,6 +1178,7 @@ def local_scan(client: ReadonlySearchClient, a) -> List[Dict[str, Any]]:
                 "sender": decode_str(msg.get("From", "")),
                 "subject": decode_str(msg.get("Subject", "")) or "(无主题)",
                 "flags": item["flags"],
+                "message_id": header_message_id(msg),
                 "server": False,
             }
             if not header_matches(base, a):
@@ -969,15 +1196,24 @@ def local_scan(client: ReadonlySearchClient, a) -> List[Dict[str, Any]]:
     return rows
 
 
+def needs_local_match(a) -> bool:
+    """非 ASCII 的关键词/发件人一律本地匹配。
+
+    国内邮箱对中文 SEARCH 常见的不是报 BADCHARSET，而是回 OK 但结果为空或不全；
+    这种情况无法和「真的没有」区分，所以不信任服务端结果。
+    """
+    return any(v and not v.isascii() for v in (a.keyword, a.sender))
+
+
 def server_scan(client: ReadonlySearchClient, a) -> Optional[List[Dict[str, Any]]]:
+    if needs_local_match(a):
+        return None
     crit = build_criteria(a)
     if not crit:
         return None
     ok, uids = client.try_search(crit)
     if not ok:
         return None
-    if a.limit > 0:
-        uids = uids[-max(a.limit * 5, a.limit):]
     got = client.fetch_many(uids)
     rows: List[Dict[str, Any]] = []
     for uid, item in got.items():
@@ -991,6 +1227,7 @@ def server_scan(client: ReadonlySearchClient, a) -> Optional[List[Dict[str, Any]
             "sender": decode_str(msg.get("From", "")),
             "subject": decode_str(msg.get("Subject", "")) or "(无主题)",
             "flags": item["flags"],
+            "message_id": header_message_id(msg),
             "server": True,
         }
         if header_matches(row, a):
@@ -1021,6 +1258,8 @@ def result_record(r: Dict[str, Any], account_name: str) -> Dict[str, Any]:
         "date": r["date"],
         "sender": r["sender"],
         "subject": r["subject"],
+        "message_id": r.get("message_id") or None,
+        "also_in": r.get("also_in") or [],
         "body_path": r.get("body_path"),
         "attachments": [
             {
@@ -1095,7 +1334,8 @@ def report_text(rows: List[Dict[str, Any]], a) -> None:
         if atts:
             w.write("   📎 附件 %d 个:\n" % len(atts))
             for att in atts:
-                line = "      - [%s] %s (%s)" % (att["kind"], att["filename"], human_size(att["bytes"]))
+                size = human_size(att["bytes"]) if att.get("sha256") else "约 " + human_size(att["bytes"])
+                line = "      - [%s] %s (%s)" % (att["kind"], att["filename"], size)
                 if att.get("duplicate_of"):
                     line += "  ♻️ 去重复用 → %s" % att["duplicate_of"]
                 elif att.get("saved_to"):
@@ -1133,6 +1373,56 @@ def cmd_diagnose(a) -> None:
     print("说明    ：%s" % info["notes"])
 
 
+def _stdin_is_console() -> bool:
+    """Windows 上 NUL 设备的 isatty() 也是 True，getpass 会一直卡住，所以再用 GetConsoleMode 确认。"""
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        import msvcrt
+        mode = ctypes.c_uint32()
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+    except Exception:
+        return False
+
+
+def read_password(a) -> str:
+    """优先级：--password-stdin > --password > 终端交互输入。都没有时拒绝执行。"""
+    if a.password_stdin:
+        pw = sys.stdin.readline().strip()
+    elif a.password:
+        sys.stderr.write("提示：--password 会留在命令历史和对话记录里，建议改用交互输入或 --password-stdin。\n")
+        pw = a.password
+    elif _stdin_is_console():
+        pw = getpass("请输入授权码（输入时不显示）：").strip()
+    else:
+        sys.stderr.write("拒绝添加：没有拿到授权码。请在终端里交互输入，或用 --password-stdin 从标准输入传入。\n")
+        sys.exit(2)
+    if not pw:
+        sys.stderr.write("拒绝添加：授权码为空。\n")
+        sys.exit(2)
+    return pw
+
+
+def oldest_visible_date(client: "ReadonlySearchClient") -> Optional[datetime]:
+    """读 INBOX 中 UID 最小的一封的 Date 头，用来发现「收取范围仍是近 30 天」。"""
+    uids = client.all_uids()
+    if not uids:
+        return None
+    got = client.fetch_many([uids[0]])
+    item = got.get(uids[0].decode() if isinstance(uids[0], bytes) else str(uids[0]))
+    if not item:
+        return None
+    _, ts = parse_date(decode_str(message_from_bytes(item["body"]).get("Date", "")))
+    return ts
+
+
+RECENT_WINDOW_WARN_DAYS = 35
+
+
 def cmd_config(a) -> None:
     cfg_path = getattr(a, "config", None)
     data = load_accounts(cfg_path)
@@ -1146,9 +1436,10 @@ def cmd_config(a) -> None:
             )
             sys.exit(2)
         port = int(a.imap_port or diag.get("imap_port") or 993)
+        password = read_password(a)
         data["accounts"][a.name] = {
             "email": a.email.strip(),
-            "password": a.password,
+            "password": password,
             "imap_host": host,
             "imap_port": port,
             "added_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -1222,19 +1513,31 @@ def cmd_config(a) -> None:
             client._select("INBOX", readonly=True)
             typ, res = client.imap.uid("SEARCH", None, "UNSEEN")
             unseen = len((res[0] or b"").split()) if typ == "OK" and res else 0
+            oldest = oldest_visible_date(client)
+            warning = None
+            if oldest and oldest > datetime.now() - timedelta(days=RECENT_WINDOW_WARN_DAYS):
+                warning = (
+                    "INBOX 里能看到的最早一封是 %s，不到 %d 天。如果这个邮箱用了更久，"
+                    "多半是服务端「IMAP 收取邮件范围」还是近 30 天（阿里/钉钉邮箱默认如此），"
+                    "请让客户改成「全部」后再取。" % (oldest.strftime("%Y-%m-%d"), RECENT_WINDOW_WARN_DAYS)
+                )
             out = {
                 "status": "ok",
                 "name": acc["name"],
                 "email": acc["email"],
                 "imap_host": acc["imap_host"],
                 "unseen_inbox": unseen,
+                "oldest_inbox_date": oldest.strftime("%Y-%m-%d") if oldest else None,
+                "warning": warning,
                 "readonly": True,
             }
             if a.json:
                 print(json.dumps(out, ensure_ascii=False, indent=2))
             else:
-                print("✅ 只读连接成功 [%s] %s（INBOX 未读 %d 封，未改动任何邮件状态）" % (
-                    acc["name"], acc["email"], unseen))
+                print("✅ 只读连接成功 [%s] %s（INBOX 未读 %d 封，最早可见 %s，未改动任何邮件状态）" % (
+                    acc["name"], acc["email"], unseen, out["oldest_inbox_date"] or "无邮件"))
+            if warning:
+                sys.stderr.write("⚠️ %s\n" % warning)
         finally:
             client.close()
 
@@ -1250,11 +1553,93 @@ def pick_folders(client: ReadonlySearchClient, a) -> List[str]:
     return a.folder or ["INBOX"]
 
 
+_AGGREGATE_FLAGS = ("\\all", "\\flagged", "\\important")
+
+
+def dedupe_by_message_id(rows: List[Dict[str, Any]], folder_flags: Dict[str, str]
+                         ) -> Tuple[List[Dict[str, Any]], int]:
+    """同一封信出现在多个文件夹（Gmail 的「所有邮件」「已加星标」等）时只保留一份。
+
+    优先保留 INBOX，其次普通文件夹，最后才是 \\All / \\Flagged / \\Important 这类汇总视图；
+    其他位置记在 also_in。没有 Message-ID 的信不合并。
+    """
+    order = {f: i for i, f in enumerate(dict.fromkeys(r["folder"] for r in rows))}
+
+    def rank(r: Dict[str, Any]) -> Tuple[int, int]:
+        flags = (folder_flags.get(r["folder"]) or "").lower()
+        if r["folder"].upper() == "INBOX":
+            tier = 0
+        elif any(f in flags for f in _AGGREGATE_FLAGS):
+            tier = 2
+        else:
+            tier = 1
+        return tier, order[r["folder"]]
+
+    kept: Dict[str, Dict[str, Any]] = {}
+    out: List[Dict[str, Any]] = []
+    dup = 0
+    for r in sorted(rows, key=rank):
+        mid = r.get("message_id")
+        if not mid:
+            out.append(r)
+            continue
+        if mid in kept:
+            kept[mid].setdefault("also_in", []).append(decode_imap_utf7(r["folder"]))
+            dup += 1
+            continue
+        kept[mid] = r
+        out.append(r)
+    return out, dup
+
+
+def write_list_md(path: str, results: List[Dict[str, Any]], summary: Dict[str, Any]) -> None:
+    """取料清单：每封一行，附件名用「；」分隔；落盘模式下附带实际保存的文件名。"""
+    lines = [
+        "# 取料清单 · %s" % summary.get("account", ""),
+        "",
+        "- 生成时间：%s" % summary.get("run_at", ""),
+        "- 模式：%s" % ("只列清单（附件大小为估算）" if summary.get("mode") == "list" else "已落盘"),
+        "- 命中：%d 封；没取到：%d 封；截断文件夹：%d 个"
+        % (summary.get("count", 0), len(summary.get("failed") or []), len(summary.get("truncated") or [])),
+        "",
+        "| 日期 | 文件夹 | 发件人 | 主题 | 附件 |",
+        "|---|---|---|---|---|",
+    ]
+
+    def cell(v: Any) -> str:
+        return str(v or "").replace("|", "\\|").replace("\n", " ")
+
+    for r in results:
+        names = []
+        for t in r.get("attachments") or []:
+            if t.get("skipped") in ("inline_small", "inline_skipped"):
+                continue
+            label = t["filename"]
+            if t.get("saved_name") and t["saved_name"] != t["filename"]:
+                label += " → " + t["saved_name"]
+            if t.get("kind") == "inline":
+                label = "[内嵌] " + label
+            names.append(label)
+        lines.append("| %s | %s | %s | %s | %s |" % (
+            cell(r.get("date")), cell(r.get("folder")), cell(r.get("sender")),
+            cell(r.get("subject")), cell("；".join(names))))
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def cmd_search(a) -> None:
     if not (a.keyword or a.sender or a.days or a.since or a.before or a.unread or a.all):
         sys.stderr.write(
             "拒绝执行：未给出任何检索条件（--has-attachment 和 --folder 不算检索条件）。\n"
             "请至少指定 --keyword / --sender / --days / --since / --before / --unread / --all 之一。\n"
+        )
+        sys.exit(2)
+    if a.list_attachments and (a.save_attachments or a.save_bodies or a.save_manifest or a.resume):
+        sys.stderr.write(
+            "拒绝执行：--list-attachments 是只列清单，不能同时给 --save-attachments / --save-bodies / "
+            "--save-manifest / --resume（manifest 只记录真正落盘的结果）。清单可用 --save-list 保存。"
+            "确认清单后去掉 --list-attachments 再落盘。\n"
         )
         sys.exit(2)
     if a.resume and not a.save_manifest:
@@ -1295,6 +1680,9 @@ def cmd_search(a) -> None:
             sys.stderr.write("  · %s → %d 封（%s）\n" % (decode_imap_utf7(folder), len(rows), method))
             all_rows += rows
 
+        all_rows, dup_count = dedupe_by_message_id(all_rows, client.folder_flags)
+        if dup_count:
+            sys.stderr.write("  · 跨文件夹重复 %d 封（同一 Message-ID），只取一次，其余记在 also_in\n" % dup_count)
         all_rows.sort(key=lambda r: (r["ts"] or datetime.min, int(r["uid"])), reverse=True)
         limit = 10 ** 9 if a.limit <= 0 else a.limit
         budget = limit * 5 if a.has_attachment else limit
@@ -1303,12 +1691,41 @@ def cmd_search(a) -> None:
         examined = 0
         current_folder: Optional[str] = None
 
+        structures: Dict[Tuple[str, str], Any] = {}
+        if a.list_attachments:
+            by_folder: Dict[str, List[str]] = {}
+            for r in all_rows[:budget]:
+                by_folder.setdefault(r["folder"], []).append(str(r["uid"]))
+            for folder, uids in by_folder.items():
+                try:
+                    client._select(folder, readonly=True)
+                    current_folder = folder
+                except Exception as e:
+                    sys.stderr.write("⚠️ 列清单时打不开文件夹「%s」：%s\n" % (decode_imap_utf7(folder), e))
+                    client.failed.extend((folder, u) for u in uids)
+                    continue
+                for uid, node in client.fetch_structures(uids).items():
+                    structures[(folder, uid)] = node
+
         for r in all_rows:
             if len(results) >= limit or examined >= budget:
                 break
             examined += 1
             readable_folder = decode_imap_utf7(r["folder"])
             key = (readable_folder, str(r["uid"]))
+
+            if a.list_attachments:
+                node = structures.get((r["folder"], str(r["uid"])))
+                if node is None:
+                    continue
+                atts = structure_to_attachments(node)
+                if a.has_attachment and not any(t["kind"] == "attachment" for t in atts):
+                    continue
+                r["attachments"] = atts
+                results.append(result_record(r, acc["name"]))
+                picked.append(r)
+                continue
+
             if key in resumed:
                 results.append(resumed.pop(key))
                 continue
@@ -1378,12 +1795,16 @@ def cmd_search(a) -> None:
                 "all": a.all,
                 "folders": [decode_imap_utf7(f) for f in folders],
             },
+            "mode": "list" if a.list_attachments else "fetch",
             "count": len(results),
+            "cross_folder_duplicates": dup_count,
             "failed": failed,
             "truncated": client.truncated,
             "attachment_summary": saver.stats,
             "results": results,
         }
+        if a.save_list:
+            write_list_md(a.save_list, results, summary)
         if a.save_manifest:
             write_json_atomic(a.save_manifest, summary)
             if partial_path and os.path.exists(partial_path) and not failed:
@@ -1403,22 +1824,28 @@ def cmd_search(a) -> None:
         sys.exit(3)
 
 
-def _iter_local_messages(input_path: str) -> List[Tuple[str, str, bytes]]:
-    """递归收集本地 .eml 文件与 .mbox 中的每封邮件，返回 (folder_label, uid, raw_bytes)。"""
+def _iter_local_messages(input_path: str):
+    """递归读取本地 .eml 文件与 .mbox 中的每封邮件，逐封产出 (folder_label, uid, raw_bytes)。
+
+    逐封读取，Google Takeout 这类几 GB 的 mbox 也不会一次性读进内存。
+    """
     p = os.path.abspath(input_path)
-    items: List[Tuple[str, str, bytes]] = []
+
+    def from_mbox(path: str, label: str, prefix: str):
+        mbox = mailbox.mbox(path, create=False)
+        try:
+            for idx, key in enumerate(mbox.iterkeys(), 1):
+                yield label, "%s%d" % (prefix, idx), mbox.get_bytes(key)
+        finally:
+            mbox.close()
+
     if os.path.isfile(p):
         if p.lower().endswith(".mbox"):
-            mbox = mailbox.mbox(p)
-            try:
-                for idx, msg in enumerate(mbox, 1):
-                    items.append((os.path.basename(p), "mbox-%d" % idx, msg.as_bytes()))
-            finally:
-                mbox.close()
+            yield from from_mbox(p, os.path.basename(p), "mbox-")
         else:
             with open(p, "rb") as f:
-                items.append(("local", "eml-1", f.read()))
-        return items
+                yield "local", "eml-1", f.read()
+        return
 
     if not os.path.isdir(p):
         raise ValueError("本地路径不存在：%s" % input_path)
@@ -1434,16 +1861,10 @@ def _iter_local_messages(input_path: str) -> List[Tuple[str, str, bytes]]:
             if low.endswith(".eml"):
                 seq += 1
                 with open(full, "rb") as f:
-                    items.append((folder_label, "eml-%d" % seq, f.read()))
+                    yield folder_label, "eml-%d" % seq, f.read()
             elif low.endswith(".mbox"):
-                mbox = mailbox.mbox(full)
-                try:
-                    for idx, msg in enumerate(mbox, 1):
-                        seq += 1
-                        items.append((folder_label + "/" + name, "mbox-%d-%d" % (seq, idx), msg.as_bytes()))
-                finally:
-                    mbox.close()
-    return items
+                seq += 1
+                yield from from_mbox(full, folder_label + "/" + name, "mbox-%d-" % seq)
 
 
 def cmd_import_local(a) -> None:
@@ -1460,9 +1881,17 @@ def cmd_import_local(a) -> None:
     picked: List[Dict[str, Any]] = []
     failed: List[Dict[str, Any]] = []
 
+    seen_ids: Dict[str, Dict[str, Any]] = {}
+    dup_count = 0
     for folder_label, uid, raw in raw_items:
         try:
             msg = message_from_bytes(raw)
+            del raw
+            mid = header_message_id(msg)
+            if mid and mid in seen_ids:
+                seen_ids[mid]["also_in"].append(folder_label)
+                dup_count += 1
+                continue
             date_disp, _ = parse_date(decode_str(msg.get("Date", "")))
             sender = decode_str(msg.get("From", ""))
             subject = decode_str(msg.get("Subject", "")) or "(无主题)"
@@ -1478,6 +1907,7 @@ def cmd_import_local(a) -> None:
                 "body_text": body_text,
                 "body_kind": body_kind,
                 "attachments": atts,
+                "message_id": mid,
             }
             saver.process(atts)
             if a.save_bodies:
@@ -1485,7 +1915,10 @@ def cmd_import_local(a) -> None:
             for att in atts:
                 att.pop("payload", None)
             row.pop("body_text", None)
-            results.append(result_record(row, account_name))
+            rec = result_record(row, account_name)
+            if mid:
+                seen_ids[mid] = rec
+            results.append(rec)
             picked.append(row)
         except Exception as e:
             failed.append({"folder": folder_label, "uid": uid, "error": str(e)})
@@ -1496,11 +1929,14 @@ def cmd_import_local(a) -> None:
         "run_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "query": {"mode": "import-local", "input": os.path.abspath(a.input)},
         "count": len(results),
+        "cross_folder_duplicates": dup_count,
         "failed": failed,
         "truncated": [],
         "attachment_summary": saver.stats,
         "results": results,
     }
+    if a.save_list:
+        write_list_md(a.save_list, results, summary)
     if a.save_manifest:
         write_json_atomic(a.save_manifest, summary)
     if a.json:
@@ -1596,7 +2032,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_add = cfg_sub.add_parser("add", help="添加或更新账号")
     p_add.add_argument("--name", required=True, help="账号中文短代号，如 老板QQ")
     p_add.add_argument("--email", required=True, help="完整邮箱地址")
-    p_add.add_argument("--password", required=True, help="授权码/安全密码")
+    pw_group = p_add.add_mutually_exclusive_group()
+    pw_group.add_argument("--password", help="授权码（不推荐：会留在命令历史；省略则在终端交互输入）")
+    pw_group.add_argument("--password-stdin", action="store_true", help="从标准输入读一行作为授权码")
     p_add.add_argument("--imap-host", help="IMAP 服务器地址（企业邮必填）")
     p_add.add_argument("--imap-port", type=int, default=993, help="IMAP SSL 端口，默认 993")
     p_add.add_argument("--default", action="store_true", help="设为默认账号")
@@ -1631,7 +2069,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--include-junk", action="store_true", help="遍历时包含垃圾箱/已删除")
     p_search.add_argument("--limit", type=int, default=20, help="最多导出封数（0 不限）")
     p_search.add_argument("--scan-limit", type=int, default=500, help="本地扫描上限（0 不限）")
-    p_search.add_argument("--list-attachments", action="store_true", help="只列清单不写正文和附件")
+    p_search.add_argument("--list-attachments", action="store_true",
+                          help="只列清单：用 BODYSTRUCTURE 读附件名和估算大小，不下载正文和附件")
+    p_search.add_argument("--save-list", metavar="FILE", help="把清单写成 Markdown 表格（取料清单.md）")
     p_search.add_argument("--save-attachments", metavar="DIR", help="附件落盘目录")
     p_search.add_argument("--save-bodies", metavar="DIR", help="正文 .md 落盘目录")
     p_search.add_argument("--max-mb", type=float, default=50.0, help="单附件最大 MB，默认 50")
@@ -1648,6 +2088,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_loc.add_argument("--save-attachments", metavar="DIR", help="附件落盘目录")
     p_loc.add_argument("--save-bodies", metavar="DIR", help="正文 .md 落盘目录")
     p_loc.add_argument("--save-manifest", metavar="FILE", help="输出 manifest JSON 路径")
+    p_loc.add_argument("--save-list", metavar="FILE", help="把清单写成 Markdown 表格（取料清单.md）")
     p_loc.add_argument("--max-mb", type=float, default=50.0, help="单附件最大 MB")
     p_loc.add_argument("--inline-images", choices=["filter", "keep", "skip"], default="filter", help="内嵌图处理策略")
     p_loc.add_argument("--min-inline-kb", type=float, default=15.0, help="filter 模式下内嵌图最小 KB")

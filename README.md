@@ -1,64 +1,144 @@
-# client-email-collector（客户邮箱取料助手）
+# client-email-collector
 
-一个**开箱即用、纯中文、全程只读**的客户邮箱取料技能。  
-把「找各家邮箱授权码的向导与话术 + 只读连接取邮件 + 客户端导出兜底 + 多邮箱合并」全部打包在一起——**不用再先装外部邮箱大师、也不用发那 200 行的超长补丁指令了**。
+只读地从客户邮箱取出正文和附件，交给 `prepare-seo-knowledge-materials` 做初筛。
 
----
-
-## 一、装好就能干嘛？
-
-1. **发邮箱地址就给操作卡和微信话术**：认出是 QQ、163、阿里/钉钉、腾讯企业邮、网易企业邮，还是微软/谷歌，直接给出 1-2-3-4 步骤、官网帮助页、官方客服入口，以及**能直接复制发给客户或客户 IT 的微信话术**。
-2. **从根上只读，绝不删信/发信**：不像外部邮箱插件带着「删信、整理、发邮件」功能，本技能代码里完全没有删信和发信代码，客户更放心。
-3. **自带全部硬核能力，零配置安装**：
-   - 自动修好 163/126 报 `Unsafe Login` 的问题；
-   - 中文搜索自动回退两阶段本地扫描，支持跨文件夹、断网 `--resume` 续传；
-   - 自动过滤小占位图和重复签名横幅图（只存一份），保留业务截图到 `内嵌图\`；
-   - 支持 **Foxmail / Outlook / Thunderbird / Takeout 离线导入**（`import-local`），解决微软 365、Google Workspace、IT 不配合等拿不到授权码的场景；
-   - 支持**多邮箱分文件夹存放 + 一键合并总清单**（`merge-manifests`），配合 `prepare-seo-knowledge-materials` 只筛一次；
-   - 支持**现场干完活一键清空本机客户授权码**（`config clear-all --yes`）。
+它把三样东西合在一起：「邮箱管理大师」的账号配置、SOP 第 2 步补丁里的检索和落盘、各家邮箱的授权码操作卡。装这一个就够，不用再装邮箱管理大师，也不用发补丁 prompt。只用 Python 标准库。
 
 ---
 
-## 二、新电脑怎么装机？（10 秒验收）
+## 支持哪些邮箱
 
-直接把下面这段话发给 WorkBuddy / AI 助手：
+### 能直接连（IMAP + 授权码）
+
+| 邮箱 | 授权码叫法 | 要找管理员吗 |
+| --- | --- | --- |
+| QQ 邮箱（含 Foxmail、vip.qq.com） | 授权码 | 不用 |
+| 网易 163 / 126 / yeah.net / VIP / 188 | 客户端授权码 | 不用 |
+| 阿里邮箱 / 钉钉企业邮箱 | 三方客户端安全密码 | **要**，放开「三方客户端访问策略」 |
+| 腾讯企业邮箱 / 企业微信邮箱 | 客户端专用密码 | **要**，加进 IMAP 服务范围 |
+| 网易企业邮箱 | 客户端授权码 | 视公司设置 |
+| 飞书邮箱 | 专用密码（只能在桌面端生成） | **要**，开启第三方客户端 |
+| Gmail 个人 | 应用专用密码（要先开两步验证） | 不用 |
+
+每家的步骤、服务器地址和默认设置都按官方帮助文档写，见 `references/provider-cards.md`，每张卡都附了官方链接。
+
+QQ、网易、阿里、腾讯企业邮、网易企业邮**默认只给第三方客户端近 30 天的邮件**，要让客户把收取范围改成「全部」。连上后 `config test` 会报 INBOX 里最早能看到的日期，不到 35 天会警告。
+
+### 不能直接连：改用导出文件
+
+| 邮箱 | 为什么 | 这个 skill 怎么做 |
+| --- | --- | --- |
+| Microsoft 365 / Outlook.com / Hotmail / Live | 官方已停用密码和授权码登录 IMAP，只接受 OAuth | `diagnose` 直接判为导出路线，给出导出步骤；导出的 `.eml` / `.mbox` 用 `import-local` 导入 |
+| Google Workspace（公司域名的谷歌邮箱） | 2025-05-01 起不再支持密码登录第三方应用 | 同上，可以用 Google Takeout 导出 `.mbox` |
+
+这个 skill 不做 OAuth 登录。
+
+### 没收录的邮箱（263、Coremail、公司自建邮局等）
+
+`diagnose` 会报「未收录」，并建议两条路：
+
+- **能拿到 IMAP 地址和密码 / 授权码**：用 `config add --imap-host <地址>` 手动配置，照样能取。脚本支持任何标准 IMAP + 密码登录的邮箱。
+- **拿不到**：走导出文件。
+
+### 其他情况
+
+- **钉钉企业邮箱，管理员不放开**：如果本机已登录对应的钉钉账号，可以改用 `dingtalk-mail`（`dws mail`）手动取。它不会生成 `mail-manifest.json`。
+- **导出文件格式**：`import-local` 只认 `.eml` 和 `.mbox`。
+  - Outlook 的 `.pst` 要先转成 `.eml`。
+  - Thunderbird 要先用 ImportExportTools NG 导出成 `.eml`。
+
+---
+
+## 现场怎么用
+
+一个邮箱和多个邮箱用同样的两段话。
+
+**1. 连接**：把邮箱列出来，发给 agent。
+
+```text
+用 client-email-collector 连接这些客户邮箱，项目目录 D:\SEO-Runs\<项目名>：
+- <代号，可不写>：<邮箱地址>
+- <代号，可不写>：<邮箱地址>
+```
+
+agent 会逐个识别邮箱，给出该发给客户或 IT 的话术，以及每个邮箱要在终端里运行的一条 `config add` 命令。
+
+你在终端运行这条命令，按提示粘贴授权码，授权码不经过对话。然后回复「配好了」，agent 会逐个做只读连接测试。
+
+微软 / 谷歌企业邮箱会直接给导出步骤。导出文件放到 `D:\SEO-Runs\<项目名>\导出邮件\<代号>\`。
+
+**2. 取料**
+
+```text
+用 client-email-collector 给 D:\SEO-Runs\<项目名> 取料：
+范围：近 90 天          （或 2026-01-01 至 2026-06-30，或 不限）
+关键词：无              （只能填一个）
+先列清单给我确认。
+```
+
+agent 先给出每个邮箱的清单 `取料清单-<代号>.md`，等你回复「确认」后再落盘：
+
+- 正文和附件按代号分目录放进 `原始资料\邮箱\`；
+- 导出文件一起导入；
+- 最后合并成一份 `mail-manifest.json`，并清空本机授权码。
+
+任何一个邮箱的退出码是 3，都不算完成，agent 会给出续跑命令。
+
+取完后，按 SOP 5.2 对整个 `原始资料` 跑一次初筛。
+
+去现场前一天发给客户的预检问题，见 `references/pre-visit-and-multi-mailbox.md`。
+
+---
+
+## 只读与凭据
+
+- 只用 `SELECT ... readonly`、`BODY.PEEK[...]` 和 `BODYSTRUCTURE`，代码里没有删信、移动、标记已读、发信的功能。
+- 唯一的写入是本机的导出目录，以及 `.local/accounts.json`。
+- 授权码以明文存在 `.local/accounts.json`（已在 `.gitignore` 里）。取料完成后用 `config clear-all --yes` 删除。
+- `config add` 默认在终端里交互输入授权码，不回显。agent 代填时用 `--password-stdin`。`--password` 会留在命令历史里，不建议用。
+
+## 退出码
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 全部取到 |
+| 2 | 参数错误，或被拒绝执行（没给检索条件、列清单时带了落盘参数等） |
+| 3 | 有邮件没取到，或被 `--scan-limit` 截断。不算完成，用相同参数加 `--resume` 续跑 |
+
+## 几个行为
+
+- **列清单**只读 BODYSTRUCTURE，不下载正文和附件，附件大小是估算值。
+- **中文关键词或中文发件人**一律在本地匹配，不信任服务器的搜索结果。
+- **同一封信出现在多个文件夹**（例如 Gmail 的「所有邮件」）时，按 Message-ID 只取一份，其他位置记在 `also_in`。`import-local` 也一样。
+- **内嵌图**：小于 15KB 的不落盘；同一内容只存一份；业务截图存进 `附件\内嵌图\`。
+- **超过 50MB 的附件**：跳过并记录，需要时加 `--max-mb`。
+
+---
+
+## 安装
+
+发给 agent：
+
 ```text
 安装 client-email-collector 技能：
 https://github.com/anaisyli/client-email-collector
-装完跑一下它自带的离线测试（python -m unittest discover -s tests -v），
-确认全部通过并把通过数报给我。
+装完跑它自带的离线测试，把通过数报给我：
+python -m unittest discover -s tests -v
 ```
-全绿通过就可以直接去客户现场用了。
 
----
+测试用本地假 IMAP 服务器，不连真实邮箱。目前共 22 个用例。
 
-## 三、现场常用口令（直接复制用）
-
-- **去前 1 天问客户**：
-  > 明天要去客户现场取邮箱资料，给我发一下去前 3 句微信预检话术。
-- **拿到客户邮箱后要开码步骤和话术**：
-  > 客户邮箱是 `xxx@company.com`，帮我认一下是哪家、给操作步骤、官方帮助链接和发给客户/IT 的微信话术。
-- **多邮箱配置并测试连接**：
-  > 用 `client-email-collector` 配一个邮箱，代号「外贸阿里」，邮箱 `xxx`，授权码 `xxx`（企业邮再补服务器），配完只做一次只读连接测试。
-- **取料（先列清单 → 确认落盘 → 合并）**：
-  > 先用 `client-email-collector` 列一下最近 90 天全部文件夹的清单；确认后落盘到 `D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\`；多个邮箱全取完后用 `merge-manifests` 合成一份 `mail-manifest.json`。
-- **干完活清密码**：
-  > 邮件全取完了，用 `client-email-collector` 把本机保存的客户授权码一键清空。
-
----
-
-## 四、目录结构
+## 目录
 
 ```text
 client-email-collector/
-├── README.md                                  # 本说明文件
-├── SKILL.md                                   # 技能主说明与标准流程
-├── scripts/
-│   └── email_collector.py                     # 零第三方依赖核心脚本（只用 Python 标准库）
-├── tests/
-│   └── test_email_collector.py                # 离线回归测试（含本地假 IMAP 服务器）
+├── README.md
+├── .gitignore                            # 排除 .local/（本机账号和授权码）
+├── SKILL.md                              # agent 读的流程和约束
+├── scripts/email_collector.py
+├── tests/test_email_collector.py         # 离线测试，含假 IMAP 服务器
 └── references/
-    ├── provider-cards.md                      # 域名/MX 识别表 + 各家单页操作卡与微信话术
-    ├── client-export-fallback.md              # Foxmail/Outlook/Thunderbird/Takeout 导出兜底指南
-    └── pre-visit-and-multi-mailbox.md         # 去前预检话术 + 多邮箱 4 条铁律
+    ├── provider-cards.md                 # 识别表 + 每家操作卡（附官方文档链接）
+    ├── client-export-fallback.md         # 拿不到授权码时怎么导出
+    └── pre-visit-and-multi-mailbox.md    # 去前预检话术 + 目录约定
 ```

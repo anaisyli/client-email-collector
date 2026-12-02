@@ -1,80 +1,101 @@
 ---
 name: client-email-collector
-description: 一站式只读客户邮箱取料技能（向导 + 配置 + 搜索下载 + 离线导入 + 多邮箱合并）。集成服务商识别（diagnose）、多账号只读管理（config）、全库只读检索与附件去重落盘（search）、Foxmail/Outlook/Takeout 离线导入（import-local）与多邮箱清单合并（merge-manifests），并内置各家授权码单页卡片、官方帮助链接与客户/IT 微信话术。触发词：客户邮箱、要授权码、三方客户端安全密码、邮箱连不上、搜邮件、下载附件、导出邮箱资料、多个邮箱一起取、Foxmail/Outlook 导出、清空客户授权码。
+description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-knowledge-materials 初筛。按邮箱地址识别服务商（diagnose），给出官方文档核对过的授权码操作卡和客户/IT 话术；本机保存账号并只读测试（config）；列清单、确认后落盘正文和附件（search）；离线导入 .eml/.mbox 导出文件（import-local）；多个邮箱合并成一份 mail-manifest.json（merge-manifests）。一个邮箱和多个邮箱走同一套流程。触发词：客户邮箱、要授权码、三方客户端安全密码、邮箱连不上、取邮件、下载附件、导出邮箱资料、多个邮箱一起取、Foxmail/Outlook 导出、清空客户授权码。
 ---
 
-# Client Email Collector（客户邮箱取料助手）
+# client-email-collector
 
-本技能把「开路向导（怎么要授权码/怎么导邮件/话术）+ 账号管理 + 只读取料脚本」合而为一，**零第三方依赖、全程只读、独立维护**，彻底取代「外部邮箱技能 + 200 行现场打补丁」旧流程。
+用户一般只会发两类请求：**连接邮箱**和**取料**。一个邮箱和多个邮箱走同一套流程，只是逐个邮箱重复。
 
----
-
-## 安全与只读契约（不可违反）
-
-1. **全程只读**：仅用 `SELECT(..., readonly=True)` 和 `BODY.PEEK[...]`，脚本中没有任何删信、移动、标记已读或发信功能。
-2. **绝不泄露凭据**：严禁读取或打印 `.local/accounts.json` 中的明文授权码；所有客户邮箱取完后，主动提醒用户运行 `config clear-all --yes` 清空本机保存的客户授权码。
-3. **两步确认取料**：涉及在线搜信落盘时，先用 `--list-attachments` 列清单给用户确认范围，用户确认后再执行 `--save-bodies` / `--save-attachments` / `--save-manifest`。
-4. **退出码检查**：脚本退出码 `0` 才算完成；退出码 `2` 为参数缺失或拒绝执行；退出码 `3` 表示有邮件没取到或被 `--scan-limit` 截断，**绝不能当作已完成**，断网时引导加 `--resume` 续跑。
+脚本：`scripts/email_collector.py`（只用 Python 标准库）。操作卡：[references/provider-cards.md](references/provider-cards.md)。导出兜底：[references/client-export-fallback.md](references/client-export-fallback.md)。
 
 ---
 
-## 标准执行流程（按客户现场顺序）
+## 硬约束
 
-### 阶段一 · 赴现场前 / 刚拿到邮箱地址（向导模式）
+1. **只读**：脚本只用 `SELECT ... readonly` 和 `BODY.PEEK[...]` / `BODYSTRUCTURE`，没有删信、移动、标记已读、发信功能。不要自己另写脚本连客户邮箱。
+2. **授权码不进对话、不进命令行参数**：让用户自己在终端运行 `config add` 交互输入；必须由你代填时用 `--password-stdin`。绝不读取或打印 `.local/accounts.json`。
+3. **先列清单，用户确认后再落盘**。列清单用 `--list-attachments`（只读 BODYSTRUCTURE，不下载内容）；它和 `--save-*`、`--resume` 互斥。
+4. **退出码**：`0` 才算完成；`2` 是参数错误或被拒绝；`3` 是有邮件没取到或被截断，**不算完成**。断网时用相同参数加 `--resume` 续跑。
+5. **操作卡以官方文档为准**。provider-cards.md 没收录、或者客户界面和卡片对不上时，只去该服务商的**官方帮助中心**查，并把链接给用户。
 
-1. 如果用户准备明天去现场，先给出 [references/pre-visit-and-multi-mailbox.md](references/pre-visit-and-multi-mailbox.md) 中的「去前 3 句微信预检话术」。
-2. 拿到客户邮箱地址后，运行：
+---
+
+## 请求一 · 连接邮箱
+
+用户给出一个或多个邮箱地址（可能带代号和项目目录）。逐个邮箱：
+
+1. **识别**：`python scripts/email_collector.py diagnose <邮箱> --json`，看 `route`：
+   - `auth_code`：可以用授权码直连；
+   - `client_export`：微软 / Google Workspace，不支持授权码，走导出文件；
+   - `check_admin_or_export`：先问管理员，开不了就走导出；
+   - `search_official_help`：未收录，先问客户 IT 要 IMAP 地址，或者查官方帮助。
+2. **给用户这个邮箱的一张卡**，内容取自 provider-cards.md 对应卡片：
+   - 是哪家、走哪条路、要不要找管理员；
+   - 开通步骤，用这家官方的叫法；
+   - 收取范围要不要改成「全部」；
+   - 可以直接复制给客户或 IT 的话术，以及官方文档链接。
+   多个邮箱时，把**要找同一个管理员的事合并成一段话术**，避免反复打扰客户。
+3. **代号**：没给的话，按「人 + 邮箱类型」起中文短代号，例如 `老板QQ`、`外贸阿里`。
+4. **授权码路线**：给用户一条在终端运行的命令（企业邮箱带上卡片里的 `--imap-host`）：
    ```bash
-   python scripts/email_collector.py diagnose <客户邮箱>
+   python scripts/email_collector.py config add --name <代号> --email <邮箱> [--imap-host <服务器>]
    ```
-3. 对照 [references/provider-cards.md](references/provider-cards.md)（或遇冷门/改版邮箱时现场联网只查该服务商**官方帮助中心**），**必须向用户输出完整 5 件套**：
-   - **① 服务商判断与推荐路线**（授权码直连 / 软件导出兜底 / 钉钉备选；服务器是否需手动填写）；
-   - **② 操作步骤 + 官方帮助页链接**（写明各家真实叫法，如阿里叫「三方客户端安全密码」）；
-   - **③ 这家必避的坑**（如阿里邮箱必须把收取范围从「近 30 天」改成「全部」）；
-   - **④ 官方客服入口 + 可直接复制发微信的客户/IT 话术**；
-   - **⑤ 多邮箱提醒**（若有多个邮箱，提前按代号分目录）。
+   用户说配好了，再运行 `config test --account <代号>`。报告最早可见日期，以及 stderr 里的警告。出现「近 30 天」警告就停下，让客户先改收取范围。
+5. **导出路线**：给出 client-export-fallback.md 里对应软件的导出步骤，请用户把导出文件放到 `D:\SEO-Runs\<项目名>\导出邮件\<代号>\`。这个目录**不要放进 `原始资料`**。
 
-### 阶段二 · 配置与只读验证（每个邮箱起中文短代号，配完一个测一个）
+最后列一张表：代号 / 邮箱 / 路线 / 状态（已连通、等客户、等 IT、等导出文件）。
 
-- 若走授权码路线：
-  ```bash
-  python scripts/email_collector.py config add --name <中文短代号> --email <邮箱> --password <授权码> [--imap-host <企业邮必填>]
-  python scripts/email_collector.py config test --account <中文短代号>
-  ```
-- 若遇 Microsoft 365 / Outlook / Hotmail / Google Workspace、IT 无法放行或客户不愿给授权码，直接按 [references/client-export-fallback.md](references/client-export-fallback.md) 引导客户导出 `.eml` / `.mbox`，跳过配置直走阶段三的 `import-local`。
+---
 
-### 阶段三 · 取料（先列清单 → 确认 → 落盘 → 合并）
+## 请求二 · 取料
 
-1. **先列清单（不落盘）**：
-   ```bash
-   python scripts/email_collector.py search --account <代号> --days 90 --all-folders --limit 0 --scan-limit 0 --list-attachments
-   ```
-2. **用户确认后落盘**（一箱一个子文件夹，manifest 放在 `原始资料` 外面）：
-   - 在线取料：
-     ```bash
-     python scripts/email_collector.py search --account <代号> <检索条件> --all-folders --limit 0 --scan-limit 0 \
-       --save-bodies D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\正文 \
-       --save-attachments D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\附件 \
-       --save-manifest D:\SEO-Runs\<项目名>\mail-manifest-<代号>.json
-     ```
-     （仅单个邮箱时，清单可直接存成 `D:\SEO-Runs\<项目名>\mail-manifest.json`）
-   - 客户端导出兜底离线导入：
-     ```bash
-     python scripts/email_collector.py import-local --input <导出目录或mbox> --account <代号> \
-       --save-bodies D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\正文 \
-       --save-attachments D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\附件 \
-       --save-manifest D:\SEO-Runs\<项目名>\mail-manifest-<代号>.json
-     ```
-3. **多邮箱合并总清单**：
-   所有邮箱全部取完后，执行一次合并：
-   ```bash
-   python scripts/email_collector.py merge-manifests --input "D:\SEO-Runs\<项目名>\mail-manifest-*.json" --output D:\SEO-Runs\<项目名>\mail-manifest.json
-   ```
-4. **交接给下游**：提醒用户用 `prepare-seo-knowledge-materials` 对整个 `D:\SEO-Runs\<项目名>\原始资料` 和总 `mail-manifest.json` **统一跑一次初筛**。
+参数：项目目录、范围（默认近 90 天）、关键词（可选，单值）、要哪些邮箱（默认全部已配置的邮箱，加上 `导出邮件\` 下的所有代号）。
 
-### 阶段四 · 现场收尾
+**第一步：列清单，然后停下等确认。** 每个在线邮箱运行：
 
-确认全部取完并交付后，提示并执行清理，不在客户以外机器保留凭据：
 ```bash
-python scripts/email_collector.py config clear-all --yes
+python scripts/email_collector.py search --account <代号> <检索条件> --all-folders --limit 0 --scan-limit 0 \
+  --list-attachments --save-list D:\SEO-Runs\<项目名>\取料清单-<代号>.md
 ```
+
+- 检索条件：`--days 90`、`--since/--before`、`--keyword`，或者用户说「不限」时用 `--all`。至少要有一个。
+- 导出文件不需要列清单，统计一下文件数和大小即可。
+- 向用户汇报：每个代号命中几封、带附件的几封、跨文件夹去重几封、退出码。
+
+**第二步：用户确认后落盘。** 每个代号一个子目录：
+
+```bash
+python scripts/email_collector.py search --account <代号> <同样的检索条件> --all-folders --limit 0 --scan-limit 0 \
+  --save-bodies      D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\正文 \
+  --save-attachments D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\附件 \
+  --save-manifest    D:\SEO-Runs\<项目名>\mail-manifest-<代号>.json \
+  --save-list        D:\SEO-Runs\<项目名>\取料清单-<代号>.md
+
+python scripts/email_collector.py import-local --input D:\SEO-Runs\<项目名>\导出邮件\<代号> --account <代号> \
+  --save-bodies ...\邮箱\<代号>\正文 --save-attachments ...\邮箱\<代号>\附件 \
+  --save-manifest D:\SEO-Runs\<项目名>\mail-manifest-<代号>.json --save-list D:\SEO-Runs\<项目名>\取料清单-<代号>.md
+```
+
+**第三步：合并。** 只有一个邮箱时也合并，保证下游始终只读一份 `mail-manifest.json`：
+
+```bash
+python scripts/email_collector.py merge-manifests --input "D:\SEO-Runs\<项目名>\mail-manifest-*.json" --output D:\SEO-Runs\<项目名>\mail-manifest.json
+```
+
+**第四步：汇报和收尾。**
+
+- 每个代号报告：退出码、邮件数、附件保存几个、过滤几个、去重几个、没取到几封。
+- 任何一个退出码是 3，就明确说「没完成」，并给出续跑命令。
+- 全部是 0 时，运行 `config clear-all --yes` 清空本机授权码，并提示下一步：用 `prepare-seo-knowledge-materials` 对整个 `原始资料` 和总 `mail-manifest.json` 跑**一次**初筛。
+
+---
+
+## 行为说明（回答用户疑问时用）
+
+- **中文关键词或中文发件人**：一律本地匹配。国内邮箱对中文 SEARCH 常常回 OK 但结果不全。
+- **跨文件夹重复**（如 Gmail 的「所有邮件」「已加星标」）：按 Message-ID 只取一份，优先保留 INBOX，其他位置记在 `also_in`。
+- **列清单阶段的附件大小**：是估算值。真正的大小和 sha256 以落盘后的 manifest 为准。
+- **内嵌图**：小于 15KB 的不落盘；同一内容只存一份；业务截图存进 `附件\内嵌图\`。
+- **超过 50MB 的附件**：跳过并记录，需要时加 `--max-mb`。
+- **去现场前的预检话术、多邮箱目录约定**：见 [references/pre-visit-and-multi-mailbox.md](references/pre-visit-and-multi-mailbox.md)。

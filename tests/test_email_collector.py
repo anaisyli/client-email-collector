@@ -6,6 +6,7 @@ client-email-collector 离线回归测试（含真实 TCP socket 假 IMAP 服务
 """
 
 import contextlib
+import email
 import hashlib
 import imaplib
 import io
@@ -27,6 +28,7 @@ from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate
+from urllib.parse import quote
 
 SKILL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT_PATH = os.path.join(SKILL_ROOT, "scripts", "email_collector.py")
@@ -52,8 +54,11 @@ def decode_rfc2047(raw: str) -> str:
 
 
 def build_mail(subject: str, sender_name: str, sender_addr: str, body_plain: str = "",
-               body_html: str = "", attachments=None, inlines=None, ts: int = 1760000000) -> bytes:
+               body_html: str = "", attachments=None, inlines=None, ts: int = 1760000000,
+               msgid: str = None) -> bytes:
     msg = MIMEMultipart("related") if inlines else MIMEMultipart("mixed")
+    if msgid:
+        msg["Message-ID"] = "<%s>" % msgid
     msg["From"] = formataddr((str(Header(sender_name, "utf-8")), sender_addr))
     msg["To"] = "client@example.com"
     msg["Subject"] = Header(subject, "utf-8")
@@ -88,14 +93,64 @@ def build_mail(subject: str, sender_name: str, sender_addr: str, body_plain: str
     return crlf(msg.as_bytes())
 
 
+def _q(value, literal_ok=False):
+    """IMAP 字符串：ASCII 用引号；非 ASCII 且允许时用字面量 {n}。"""
+    if value is None:
+        return b"NIL"
+    b = str(value).encode("utf-8")
+    if literal_ok and not str(value).isascii():
+        return b"{%d}\r\n" % len(b) + b
+    return b'"' + b.replace(b"\\", b"\\\\").replace(b'"', b'\\"') + b'"'
+
+
+def _params(part, header, literal_names):
+    items = []
+    for k, v in (part.get_params(header=header, unquote=True) or [])[1:]:
+        if isinstance(v, tuple):
+            charset = v[0]
+            val = email.utils.collapse_rfc2231_value(v)
+            if literal_names:
+                items += [_q(k), _q(val, True)]
+            else:
+                items += [_q(k + "*"), _q("%s''%s" % (charset or "utf-8", quote(val, safe="")))]
+        else:
+            items += [_q(k), _q(v)]
+    return b"(" + b" ".join(items) + b")" if items else b"NIL"
+
+
+def body_structure(part, literal_names=False) -> bytes:
+    """按 RFC 3501 从 email.message 生成 BODYSTRUCTURE，供假服务器返回。"""
+    if part.is_multipart():
+        kids = b"".join(body_structure(p, literal_names) for p in part.get_payload())
+        return b"(" + kids + b" " + _q(part.get_content_subtype().upper()) + b")"
+    payload = part.get_payload()
+    size = len(payload.encode("utf-8") if isinstance(payload, str) else payload)
+    fields = [
+        _q(part.get_content_maintype().upper()), _q(part.get_content_subtype().upper()),
+        _params(part, "content-type", literal_names),
+        _q(part.get("Content-ID")), b"NIL",
+        _q((part.get("Content-Transfer-Encoding") or "7BIT").upper()), str(size).encode(),
+    ]
+    if part.get_content_maintype() == "text":
+        fields.append(str(payload.count("\n")).encode())
+    disp = part.get_content_disposition()
+    fields.append(b"NIL")
+    fields.append(b"(" + _q(disp.upper()) + b" " + _params(part, "content-disposition", literal_names) + b")"
+                  if disp else b"NIL")
+    fields.append(b"NIL")
+    return b"(" + b" ".join(fields) + b")"
+
+
 class FakeImapServer:
     """支持多文件夹、带缺口 UID、三种 FETCH 响应顺序、ID 命令、按需断线的本地假 IMAP 服务器。"""
 
     def __init__(self, folders_data, *, badcharset_on_nonascii=True, support_id=True,
                  drop_once_on_fetch=False, always_drop_on_fetch=False,
-                 omit_uid_in_multi=False):
+                 omit_uid_in_multi=False, silent_empty_on_nonascii=False, literal_names=False):
         self.folders_data = folders_data
         self.badcharset_on_nonascii = badcharset_on_nonascii
+        self.silent_empty_on_nonascii = silent_empty_on_nonascii
+        self.literal_names = literal_names
         self.support_id = support_id
         self.drop_once_on_fetch = drop_once_on_fetch
         self.always_drop_on_fetch = always_drop_on_fetch
@@ -204,6 +259,10 @@ class FakeImapServer:
         upper = rest.upper()
         if upper.startswith("SEARCH "):
             crit = rest[7:]
+            if self.silent_empty_on_nonascii and not crit.isascii():
+                conn.sendall(b"* SEARCH\r\n")
+                conn.sendall(("%s OK SEARCH completed\r\n" % tag).encode())
+                return
             if self.badcharset_on_nonascii and not crit.isascii():
                 conn.sendall(("%s NO [BADCHARSET] UTF-8 not supported\r\n" % tag).encode())
                 return
@@ -219,6 +278,14 @@ class FakeImapServer:
                 return
             uid_set = set(m.group(1).split(","))
             what = m.group(2).upper()
+            if "BODYSTRUCTURE" in what:
+                for seq, item in enumerate(msgs, 1):
+                    if str(item["uid"]) in uid_set:
+                        bs = body_structure(email.message_from_bytes(item["raw"]), self.literal_names)
+                        conn.sendall(("* %d FETCH (UID %s BODYSTRUCTURE " % (seq, item["uid"])).encode()
+                                     + bs + b")\r\n")
+                conn.sendall(("%s OK FETCH completed\r\n" % tag).encode())
+                return
             is_full = "BODY.PEEK[]" in what
             if is_full:
                 for u in uid_set:
@@ -769,6 +836,248 @@ class TestEmailCollector(unittest.TestCase):
             self.assertEqual(d_exmail["imap_host"], "imap.exmail.qq.com")
             d_ali = ec.diagnose_email("a@company.com", mx_lookup_fn=lambda _: ["mxn.mxhichina.com"])
             self.assertEqual(d_ali["imap_host"], "imap.qiye.aliyun.com")
+            d_feishu = ec.diagnose_email("a@company.com", mx_lookup_fn=lambda _: ["mx1.feishu.cn"])
+            self.assertEqual(d_feishu["imap_host"], "imap.feishu.cn")
+
+    def test_13_chinese_keyword_ignores_silent_empty_server_search(self):
+        """服务端对中文 SEARCH 回 OK 但结果为空时，仍要靠本地匹配找到邮件。"""
+        m1 = build_mail("报价单", "A", "a@x.com", body_plain="正文")
+        m2 = build_mail("无关", "B", "b@x.com", body_plain="正文里有报价")
+        srv = FakeImapServer({"INBOX": {"msgs": [{"uid": 4, "raw": m1}, {"uid": 9, "raw": m2}]}},
+                             badcharset_on_nonascii=False, silent_empty_on_nonascii=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            manifest = os.path.join(tmp, "m.json")
+            with patch_imap_ssl(srv.port):
+                args = ec.build_parser().parse_args([
+                    "search", "--config", cfg, "--keyword", "报价", "--limit", "0",
+                    "--save-manifest", manifest,
+                ])
+                ec.cmd_search(args)
+            data = json.load(open(manifest, encoding="utf-8"))
+            self.assertEqual({r["uid"] for r in data["results"]}, {"4", "9"})
+        srv.close()
+
+    def test_14_server_search_not_truncated_by_limit(self):
+        """--limit 只限制导出封数，不能在服务端结果上先砍掉一截。"""
+        msgs = [{"uid": i, "raw": build_mail("invoice %d" % i, "A", "a@x.com", body_plain="x",
+                                              ts=1760000000 + i)} for i in range(1, 13)]
+        srv = FakeImapServer({"INBOX": {"msgs": msgs}})
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            manifest = os.path.join(tmp, "m.json")
+            with patch_imap_ssl(srv.port):
+                args = ec.build_parser().parse_args([
+                    "search", "--config", cfg, "--keyword", "invoice", "--limit", "2",
+                    "--save-manifest", manifest,
+                ])
+                client_rows = []
+                orig = ec.search_folder
+
+                def spy(client, folder, a):
+                    rows, method = orig(client, folder, a)
+                    client_rows.extend(rows)
+                    return rows, method
+
+                ec.search_folder = spy
+                try:
+                    ec.cmd_search(args)
+                finally:
+                    ec.search_folder = orig
+            self.assertEqual(len(client_rows), 12)
+            data = json.load(open(manifest, encoding="utf-8"))
+            self.assertEqual({r["uid"] for r in data["results"]}, {"12", "11"})
+        srv.close()
+
+    def test_15_list_mode_guard_and_password_input(self):
+        """--list-attachments 不能和落盘参数同用；授权码可走 stdin，非终端又没给时拒绝。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            res_list = run_cli(["search", "--all", "--list-attachments",
+                                "--save-attachments", os.path.join(tmp, "a")])
+            self.assertEqual(res_list.returncode, 2)
+
+            cfg = os.path.join(tmp, "cfg.json")
+            res_stdin = subprocess.run(
+                [sys.executable, SCRIPT_PATH, "config", "--config", cfg, "add",
+                 "--name", "老板QQ", "--email", "boss@qq.com", "--password-stdin"],
+                input="CODE_FROM_STDIN\n", capture_output=True, text=True, encoding="utf-8",
+                env={**os.environ, "PYTHONUTF8": "1"},
+            )
+            self.assertEqual(res_stdin.returncode, 0, res_stdin.stderr)
+            self.assertNotIn("CODE_FROM_STDIN", res_stdin.stdout + res_stdin.stderr)
+            self.assertEqual(ec.load_accounts(cfg)["accounts"]["老板QQ"]["password"], "CODE_FROM_STDIN")
+
+            res_none = subprocess.run(
+                [sys.executable, SCRIPT_PATH, "config", "--config", cfg, "add",
+                 "--name", "x", "--email", "x@qq.com"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                env={**os.environ, "PYTHONUTF8": "1"},
+            )
+            self.assertEqual(res_none.returncode, 2)
+
+    def test_16_config_test_warns_recent_window(self):
+        """INBOX 最早只能看到近几天的信时，config test 要提示收取范围可能仍是近 30 天。"""
+        recent = int(time.time()) - 3 * 86400
+        m1 = build_mail("最近的信", "A", "a@x.com", body_plain="x", ts=recent)
+        srv = FakeImapServer({"INBOX": {"msgs": [{"uid": 5, "raw": m1}]}})
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            with patch_imap_ssl(srv.port):
+                args = ec.build_parser().parse_args(["config", "--config", cfg, "test"])
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    ec.cmd_config(args)
+            self.assertIn("近 30 天", err.getvalue())
+        srv.close()
+
+    def _list_mode_mails(self):
+        big = b"P" * 30000
+        m1 = build_mail("目录册", "A", "a@x.com", body_plain="见附件",
+                        attachments=[{"filename": "产品目录 2026.pdf", "data": big},
+                                     {"filename": None, "data": b"%PDF-1.4 unnamed", "subtype": "pdf"}],
+                        ts=1760000200)
+        m2 = build_mail("截图", "B", "b@x.com", body_html='<img src="cid:shot1">',
+                        inlines=[{"data": b"I" * 20000, "cid": "shot1", "filename": "shot.png"}],
+                        ts=1760000100)
+        return [{"uid": 3, "raw": m1}, {"uid": 11, "raw": m2}], len(big)
+
+    def test_18_list_mode_uses_bodystructure_only(self):
+        """列清单只取 BODYSTRUCTURE：不发 BODY.PEEK[]，附件名（RFC 2231 与字面量两种）、无名 PDF、估算大小都对。"""
+        for literal in (False, True):
+            msgs, big_len = self._list_mode_mails()
+            srv = FakeImapServer({"INBOX": {"msgs": msgs}}, literal_names=literal)
+            with tempfile.TemporaryDirectory() as tmp:
+                cfg = make_cfg(tmp, port=srv.port)
+                list_md = os.path.join(tmp, "取料清单.md")
+                with patch_imap_ssl(srv.port):
+                    args = ec.build_parser().parse_args([
+                        "search", "--config", cfg, "--all", "--limit", "0", "--list-attachments",
+                        "--json", "--save-list", list_md,
+                    ])
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                        ec.cmd_search(args)
+                data = json.loads(out.getvalue())
+                self.assertEqual(srv.fetch_full_calls, [], "列清单不应下载整封信")
+                self.assertEqual(data["mode"], "list")
+                by_uid = {r["uid"]: r for r in data["results"]}
+                names = {t["filename"]: t for t in by_uid["3"]["attachments"]}
+                self.assertIn("产品目录 2026.pdf", names, literal)
+                self.assertEqual(names["产品目录 2026.pdf"]["kind"], "attachment")
+                self.assertLess(abs(names["产品目录 2026.pdf"]["bytes"] - big_len), big_len * 0.05)
+                self.assertTrue(any(n.startswith("unnamed-") and n.endswith(".pdf") for n in names))
+                self.assertEqual(by_uid["11"]["attachments"][0]["kind"], "inline")
+                md = open(list_md, encoding="utf-8").read()
+                self.assertIn("产品目录 2026.pdf", md)
+                self.assertIn("只列清单", md)
+            srv.close()
+
+    def test_19_list_and_fetch_agree_on_attachment_names(self):
+        """同一批信，列清单和真正落盘得到的附件名与类型一致。"""
+        msgs, _ = self._list_mode_mails()
+        srv = FakeImapServer({"INBOX": {"msgs": msgs}})
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            outs = {}
+            for mode in ("list", "fetch"):
+                argv = ["search", "--config", cfg, "--all", "--limit", "0", "--json"]
+                argv += ["--list-attachments"] if mode == "list" else ["--save-attachments", os.path.join(tmp, "a")]
+                with patch_imap_ssl(srv.port):
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                        ec.cmd_search(ec.build_parser().parse_args(argv))
+                outs[mode] = {r["uid"]: sorted((t["filename"], t["kind"]) for t in r["attachments"])
+                              for r in json.loads(buf.getvalue())["results"]}
+            self.assertEqual(outs["list"], outs["fetch"])
+        srv.close()
+
+    def test_20_cross_folder_duplicates_by_message_id(self):
+        """Gmail 式「所有邮件」：同一 Message-ID 只取一次，优先保留 INBOX；只在所有邮件里的信不丢。"""
+        same = build_mail("同一封", "A", "a@x.com", body_plain="x",
+                          attachments=[{"filename": "q.pdf", "data": b"Q" * 50}], msgid="dup-1@x")
+        archived = build_mail("已归档", "B", "b@x.com", body_plain="y", msgid="only-all@x")
+        srv = FakeImapServer({
+            "INBOX": {"msgs": [{"uid": 1, "raw": same}]},
+            "[Gmail]/All Mail": {"msgs": [{"uid": 1, "raw": same}, {"uid": 2, "raw": archived}],
+                                 "flags": "\\HasNoChildren \\All"},
+            "[Gmail]/Starred": {"msgs": [{"uid": 5, "raw": same}], "flags": "\\HasNoChildren \\Flagged"},
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            manifest = os.path.join(tmp, "m.json")
+            bodies = os.path.join(tmp, "正文")
+            with patch_imap_ssl(srv.port):
+                args = ec.build_parser().parse_args([
+                    "search", "--config", cfg, "--all", "--all-folders", "--limit", "0",
+                    "--save-bodies", bodies, "--save-manifest", manifest,
+                ])
+                with contextlib.redirect_stderr(io.StringIO()):
+                    ec.cmd_search(args)
+            data = json.load(open(manifest, encoding="utf-8"))
+            self.assertEqual(data["count"], 2)
+            self.assertEqual(data["cross_folder_duplicates"], 2)
+            by_subject = {r["subject"]: r for r in data["results"]}
+            self.assertEqual(by_subject["同一封"]["folder"], "INBOX")
+            self.assertEqual(sorted(by_subject["同一封"]["also_in"]), ["[Gmail]/All Mail", "[Gmail]/Starred"])
+            self.assertEqual(by_subject["已归档"]["folder"], "[Gmail]/All Mail")
+            self.assertEqual(len(os.listdir(bodies)), 2)
+        srv.close()
+
+    def test_21_import_local_dedupes_and_streams(self):
+        """import-local：两个导出文件夹里的同一封信只导一次；mbox 逐封读取。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "export")
+            for sub in ("收件箱", "已发送"):
+                os.makedirs(os.path.join(src, sub))
+                open(os.path.join(src, sub, "1.eml"), "wb").write(
+                    build_mail("同一封", "A", "a@x.com", body_plain="x", msgid="same@x"))
+            mb = mailbox.mbox(os.path.join(src, "takeout.mbox"))
+            for i in range(3):
+                mb.add(build_mail("mbox %d" % i, "C", "c@x.com", body_plain="m", msgid="mb%d@x" % i))
+            mb.flush()
+            mb.close()
+            gen = ec._iter_local_messages(src)
+            self.assertFalse(isinstance(gen, list))
+            manifest = os.path.join(tmp, "m.json")
+            res = run_cli(["import-local", "--input", src, "--account", "导出",
+                           "--save-bodies", os.path.join(tmp, "正文"), "--save-manifest", manifest,
+                           "--save-list", os.path.join(tmp, "清单.md")])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.load(open(manifest, encoding="utf-8"))
+            self.assertEqual(data["count"], 4)
+            self.assertEqual(data["cross_folder_duplicates"], 1)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "清单.md")))
+
+    def test_22_provider_table_matches_official_docs(self):
+        """识别表关键地址与官方文档一致。"""
+        cases = {
+            ("a@company.com", ("qiye163mx01.mxmail.netease.com",)): "imaphz.qiye.163.com",
+            ("a@vip.126.com", ()): "imap.vip.126.com",
+            ("a@188.com", ()): "imap.188.com",
+            ("a@company.com", ("mx1.qiye.aliyun.com",)): "imap.qiye.aliyun.com",
+        }
+        for (addr, mx), host in cases.items():
+            self.assertEqual(ec.diagnose_email(addr, mx_lookup_fn=lambda _, mx=mx: list(mx))["imap_host"], host)
+        res = run_cli(["search", "--all", "--list-attachments", "--save-manifest", "x.json"])
+        self.assertEqual(res.returncode, 2)
+
+    def test_17_gbk_console_does_not_crash(self):
+        """中文 Windows 管道输出是 GBK 时，打印 emoji 不能让脚本崩掉。"""
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8",)}
+        env["PYTHONIOENCODING"] = "gbk"
+        env["PYTHONUTF8"] = "0"
+        res = subprocess.run(
+            [sys.executable, SCRIPT_PATH, "diagnose", "a@outlook.com"],
+            capture_output=True, env=env,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr.decode("gbk", "replace"))
+        with tempfile.TemporaryDirectory() as tmp:
+            res2 = subprocess.run(
+                [sys.executable, SCRIPT_PATH, "config", "--config", os.path.join(tmp, "c.json"), "add",
+                 "--name", "q", "--email", "q@qq.com", "--password-stdin"],
+                input=b"x\n", capture_output=True, env=env,
+            )
+            self.assertEqual(res2.returncode, 0, res2.stderr.decode("gbk", "replace"))
 
 
 if __name__ == "__main__":
