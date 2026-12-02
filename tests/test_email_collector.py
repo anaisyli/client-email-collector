@@ -1124,6 +1124,33 @@ class TestEmailCollector(unittest.TestCase):
         finally:
             ec.read_password_gui = orig_gui
 
+    def test_24_gui_falls_back_to_winforms_without_tkinter(self):
+        """精简版 Python 没有 tkinter 时，Windows 自动改用 WinForms 原生密码框。"""
+        args = ec.build_parser().parse_args([
+            "config", "add", "--name", "阿里测试", "--email", "u@company.com", "--gui",
+        ])
+        orig_winforms = ec._read_password_winforms
+        orig_tk = sys.modules.get("tkinter")
+        sys.modules["tkinter"] = None  # 让 import tkinter 触发 ModuleNotFoundError
+        called = []
+
+        def fake_winforms(prompt_text):
+            called.append(prompt_text)
+            return "winforms-secret"
+
+        ec._read_password_winforms = fake_winforms
+        try:
+            if os.name == "nt":
+                self.assertEqual(ec.read_password_gui(args), "winforms-secret")
+                self.assertEqual(len(called), 1)
+                self.assertIn("u@company.com", called[0])
+        finally:
+            ec._read_password_winforms = orig_winforms
+            if orig_tk is None:
+                sys.modules.pop("tkinter", None)
+            else:
+                sys.modules["tkinter"] = orig_tk
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,7 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import urllib.parse
 import urllib.request
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 
 def _tolerant_stdio() -> None:
@@ -1422,33 +1422,88 @@ def _stdin_is_console() -> bool:
         return False
 
 
+def _read_password_winforms(prompt_text: str) -> Optional[str]:
+    """Windows 原生 WinForms 密码框兜底（无需 tkinter，不进命令行历史）。"""
+    ps = shutil.which("powershell") or shutil.which("powershell.exe")
+    if not ps:
+        return None
+    script = (
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "Add-Type -AssemblyName System.Drawing; "
+        "$f = New-Object System.Windows.Forms.Form; "
+        "$f.Text = '输入邮箱授权码'; "
+        "$f.Width = 460; $f.Height = 200; "
+        "$f.StartPosition = 'CenterScreen'; "
+        "$f.FormBorderStyle = 'FixedDialog'; "
+        "$f.MaximizeBox = $false; $f.MinimizeBox = $false; "
+        "$f.TopMost = $true; "
+        "$lbl = New-Object System.Windows.Forms.Label; "
+        "$lbl.Left = 16; $lbl.Top = 16; $lbl.Width = 415; $lbl.Height = 48; "
+        "$lbl.Text = $env:EC_GUI_PROMPT; "
+        "$tb = New-Object System.Windows.Forms.TextBox; "
+        "$tb.Left = 16; $tb.Top = 70; $tb.Width = 410; "
+        "$tb.UseSystemPasswordChar = $true; "
+        "$ok = New-Object System.Windows.Forms.Button; "
+        "$ok.Text = '确定'; $ok.Left = 260; $ok.Top = 112; $ok.Width = 78; "
+        "$ok.DialogResult = [System.Windows.Forms.DialogResult]::OK; "
+        "$cancel = New-Object System.Windows.Forms.Button; "
+        "$cancel.Text = '取消'; $cancel.Left = 348; $cancel.Top = 112; $cancel.Width = 78; "
+        "$cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel; "
+        "$f.AcceptButton = $ok; $f.CancelButton = $cancel; "
+        "$f.Controls.AddRange(@($lbl, $tb, $ok, $cancel)); "
+        "$f.Add_Shown({ $tb.Focus() }); "
+        "if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "
+        "[Console]::Out.Write($tb.Text) "
+        "} else { exit 1 }"
+    )
+    env = os.environ.copy()
+    env["EC_GUI_PROMPT"] = prompt_text
+    proc = subprocess.run(
+        [ps, "-NoProfile", "-STA", "-Command", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="ignore",
+        env=env,
+        shell=False,
+    )
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout.strip()
+
+
 def read_password_gui(a) -> str:
-    """弹出原生系统密码框（输入隐藏，不进聊天记录、不进命令历史、不用开终端）。"""
+    """弹出原生系统密码框（优先 tkinter，Windows 缺少 tkinter 时自动用 WinForms 兜底）。"""
+    prompt_text = (
+        "请粘贴「%s」（%s）的授权码 / 客户端安全密码：\n（输入时不显示，点确定保存，不会进入聊天记录）"
+        % (getattr(a, "name", ""), getattr(a, "email", ""))
+    )
     try:
         import tkinter as tk
         from tkinter import simpledialog
+        root = tk.Tk()
+        try:
+            root.withdraw()
+            try:
+                root.attributes("-topmost", True)
+            except Exception:
+                pass
+            pw = simpledialog.askstring("输入邮箱授权码", prompt_text, show="*", parent=root)
+        finally:
+            try:
+                root.destroy()
+            except Exception:
+                pass
     except Exception as e:
-        sys.stderr.write("无法弹出图形密码框（%s），请把授权码直接发给助手代配，或使用 --password-stdin。\n" % e)
-        sys.exit(2)
-    root = tk.Tk()
-    try:
-        root.withdraw()
-        try:
-            root.attributes("-topmost", True)
-        except Exception:
-            pass
-        pw = simpledialog.askstring(
-            "输入邮箱授权码",
-            "请粘贴「%s」（%s）的授权码 / 客户端安全密码：\n（输入时不显示，点确定保存，不会进入聊天记录）"
-            % (getattr(a, "name", ""), getattr(a, "email", "")),
-            show="*",
-            parent=root,
-        )
-    finally:
-        try:
-            root.destroy()
-        except Exception:
-            pass
+        if os.name == "nt":
+            pw = _read_password_winforms(prompt_text)
+            if pw is None:
+                sys.stderr.write("无法弹出图形密码框（%s 且缺少 PowerShell WinForms），请把授权码直接发给助手代配。\n" % e)
+                sys.exit(2)
+        else:
+            sys.stderr.write("无法弹出图形密码框（%s），请把授权码直接发给助手代配，或使用 --password-stdin。\n" % e)
+            sys.exit(2)
     if pw is None or not pw.strip():
         sys.stderr.write("已取消或授权码为空。\n")
         sys.exit(2)
