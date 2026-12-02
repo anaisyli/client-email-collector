@@ -39,8 +39,10 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 from getpass import getpass
 from typing import Any, Dict, List, Optional, Tuple
+import urllib.parse
+import urllib.request
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 
 def _tolerant_stdio() -> None:
@@ -284,32 +286,63 @@ def sha256_bytes(data: bytes) -> str:
 # ============================================================
 # 1. 服务商诊断（域名 + MX）
 # ============================================================
-def lookup_mx(domain: str) -> List[str]:
-    """调用系统 nslookup 查 MX 记录（严格校验域名字符，shell=False）。"""
-    if not domain or not _DOMAIN_RE.match(domain):
-        return []
-    exe = shutil.which("nslookup")
-    if not exe:
-        return []
-    try:
-        proc = subprocess.run(
-            [exe, "-type=mx", domain],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="ignore",
-            timeout=8,
-            shell=False,
-        )
-        text = (proc.stdout or "") + "\n" + (proc.stderr or "")
-    except Exception:
-        return []
+def _parse_nslookup_mx(text: str) -> List[str]:
     records: List[str] = []
     for m in re.finditer(r"mail exchanger\s*=\s*([^\s,]+)", text, re.I):
         records.append(m.group(1).rstrip(".").lower())
     for m in re.finditer(r"\bMX\s+\d+\s+([^\s,]+)", text, re.I):
         records.append(m.group(1).rstrip(".").lower())
     return sorted(set(records))
+
+
+def lookup_mx_doh(domain: str, timeout: int = 5) -> List[str]:
+    """用阿里公共 DoH（HTTPS）查 MX，绕开本机默认 IPv6/内网 DNS 超时问题。"""
+    if not domain or not _DOMAIN_RE.match(domain):
+        return []
+    url = "https://dns.alidns.com/resolve?name=%s&type=MX" % urllib.parse.quote(domain)
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/dns-json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    except Exception:
+        return []
+    records: List[str] = []
+    for ans in payload.get("Answer") or []:
+        if ans.get("type") == 15:
+            data = str(ans.get("data") or "").strip()
+            parts = data.split()
+            host = parts[-1] if parts else ""
+            host = host.rstrip(".").lower()
+            if host:
+                records.append(host)
+    return sorted(set(records))
+
+
+def lookup_mx(domain: str) -> List[str]:
+    """查 MX 记录：本机 DNS → 阿里/腾讯公共 DNS → HTTPS DoH 三级回退。"""
+    if not domain or not _DOMAIN_RE.match(domain):
+        return []
+    exe = shutil.which("nslookup")
+    if exe:
+        for server in (None, "223.5.5.5", "119.29.29.29"):
+            cmd = [exe, "-type=mx", domain] + ([server] if server else [])
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="ignore",
+                    timeout=4,
+                    shell=False,
+                )
+                text = (proc.stdout or "") + "\n" + (proc.stderr or "")
+                records = _parse_nslookup_mx(text)
+                if records:
+                    return records
+            except Exception:
+                continue
+    return lookup_mx_doh(domain)
 
 
 def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
@@ -1389,17 +1422,52 @@ def _stdin_is_console() -> bool:
         return False
 
 
+def read_password_gui(a) -> str:
+    """弹出原生系统密码框（输入隐藏，不进聊天记录、不进命令历史、不用开终端）。"""
+    try:
+        import tkinter as tk
+        from tkinter import simpledialog
+    except Exception as e:
+        sys.stderr.write("无法弹出图形密码框（%s），请把授权码直接发给助手代配，或使用 --password-stdin。\n" % e)
+        sys.exit(2)
+    root = tk.Tk()
+    try:
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except Exception:
+            pass
+        pw = simpledialog.askstring(
+            "输入邮箱授权码",
+            "请粘贴「%s」（%s）的授权码 / 客户端安全密码：\n（输入时不显示，点确定保存，不会进入聊天记录）"
+            % (getattr(a, "name", ""), getattr(a, "email", "")),
+            show="*",
+            parent=root,
+        )
+    finally:
+        try:
+            root.destroy()
+        except Exception:
+            pass
+    if pw is None or not pw.strip():
+        sys.stderr.write("已取消或授权码为空。\n")
+        sys.exit(2)
+    return pw.strip()
+
+
 def read_password(a) -> str:
-    """优先级：--password-stdin > --password > 终端交互输入。都没有时拒绝执行。"""
+    """优先级：--password-stdin > --gui > --password > 终端交互输入。都没有时拒绝执行。"""
     if a.password_stdin:
         pw = sys.stdin.readline().strip()
+    elif getattr(a, "gui", False):
+        pw = read_password_gui(a)
     elif a.password:
-        sys.stderr.write("提示：--password 会留在命令历史和对话记录里，建议改用交互输入或 --password-stdin。\n")
+        sys.stderr.write("提示：--password 会留在命令历史里，建议改用 --password-stdin 或 --gui。\n")
         pw = a.password
     elif _stdin_is_console():
         pw = getpass("请输入授权码（输入时不显示）：").strip()
     else:
-        sys.stderr.write("拒绝添加：没有拿到授权码。请在终端里交互输入，或用 --password-stdin 从标准输入传入。\n")
+        sys.stderr.write("拒绝添加：没有拿到授权码。可用 --password-stdin、--gui 弹窗，或在终端里交互输入。\n")
         sys.exit(2)
     if not pw:
         sys.stderr.write("拒绝添加：授权码为空。\n")
@@ -2033,8 +2101,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--name", required=True, help="账号中文短代号，如 老板QQ")
     p_add.add_argument("--email", required=True, help="完整邮箱地址")
     pw_group = p_add.add_mutually_exclusive_group()
-    pw_group.add_argument("--password", help="授权码（不推荐：会留在命令历史；省略则在终端交互输入）")
+    pw_group.add_argument("--password", help="授权码（会留在命令历史；建议改用 --password-stdin 或 --gui）")
     pw_group.add_argument("--password-stdin", action="store_true", help="从标准输入读一行作为授权码")
+    pw_group.add_argument("--gui", action="store_true", help="弹出本机图形密码框输入（不用敲命令，也不进聊天记录）")
     p_add.add_argument("--imap-host", help="IMAP 服务器地址（企业邮必填）")
     p_add.add_argument("--imap-port", type=int, default=993, help="IMAP SSL 端口，默认 993")
     p_add.add_argument("--default", action="store_true", help="设为默认账号")

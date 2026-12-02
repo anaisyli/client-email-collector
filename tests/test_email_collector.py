@@ -1079,6 +1079,51 @@ class TestEmailCollector(unittest.TestCase):
             )
             self.assertEqual(res2.returncode, 0, res2.stderr.decode("gbk", "replace"))
 
+    def test_23_mx_doh_fallback_and_gui_flag(self):
+        """nslookup 失败时自动回退到 DoH 查 MX；--gui 参数存在且调用图形框读密码。"""
+        fake_doh = json.dumps({
+            "Status": 0,
+            "Answer": [
+                {"type": 15, "data": "10 mx2.qiye.aliyun.com."},
+                {"type": 15, "data": "5 mx1.qiye.aliyun.com."},
+            ],
+        }).encode("utf-8")
+
+        class FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return fake_doh
+
+        orig_which = ec.shutil.which
+        orig_urlopen = ec.urllib.request.urlopen
+        ec.shutil.which = lambda _: None
+        ec.urllib.request.urlopen = lambda req, timeout=5: FakeResp()
+        try:
+            mx = ec.lookup_mx("xhlmarketing.com")
+            self.assertEqual(mx, ["mx1.qiye.aliyun.com", "mx2.qiye.aliyun.com"])
+            diag = ec.diagnose_email("liyue@xhlmarketing.com")
+            self.assertEqual(diag["imap_host"], "imap.qiye.aliyun.com")
+            self.assertEqual(diag["route"], "auth_code")
+        finally:
+            ec.shutil.which = orig_which
+            ec.urllib.request.urlopen = orig_urlopen
+
+        args = ec.build_parser().parse_args([
+            "config", "add", "--name", "gui测试", "--email", "a@qq.com", "--gui",
+        ])
+        self.assertTrue(args.gui)
+        orig_gui = ec.read_password_gui
+        ec.read_password_gui = lambda _: "gui-secret-code"
+        try:
+            self.assertEqual(ec.read_password(args), "gui-secret-code")
+        finally:
+            ec.read_password_gui = orig_gui
+
 
 if __name__ == "__main__":
     unittest.main()

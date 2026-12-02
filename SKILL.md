@@ -14,7 +14,10 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
 ## 硬约束
 
 1. **只读**：脚本只用 `SELECT ... readonly` 和 `BODY.PEEK[...]` / `BODYSTRUCTURE`，没有删信、移动、标记已读、发信功能。不要自己另写脚本连客户邮箱。
-2. **授权码不进对话、不进命令行参数**：让用户自己在终端运行 `config add` 交互输入；必须由你代填时用 `--password-stdin`。绝不读取或打印 `.local/accounts.json`。
+2. **零命令行门槛保存授权码**：**绝不要让非技术用户自己开 PowerShell 或终端敲 `cd`/`python` 命令**。
+   - **默认方式**：让用户拿到授权码后**直接在对话里发给你**，你用 `--password-stdin` 写入 `.local/accounts.json`（绝不把密码写进命令行参数 `--password`），并立即跑 `config test`；取料全部完成后用 `config clear-all --yes` 清空本机文件，并提醒客户去网页端删掉这条临时授权码。
+   - **如果用户/客户介意把授权码发进聊天框**：直接由你在后台运行 `config add ... --gui` 弹出本机图形密码输入框，让用户在弹窗里粘贴点「确定」（依然不用敲任何命令）。
+   - 绝不读取或打印 `.local/accounts.json`。
 3. **先列清单，用户确认后再落盘**。列清单用 `--list-attachments`（只读 BODYSTRUCTURE，不下载内容）；它和 `--save-*`、`--resume` 互斥。
 4. **退出码**：`0` 才算完成；`2` 是参数错误或被拒绝；`3` 是有邮件没取到或被截断，**不算完成**。断网时用相同参数加 `--resume` 续跑。
 5. **操作卡以官方文档为准**。provider-cards.md 没收录、或者客户界面和卡片对不上时，只去该服务商的**官方帮助中心**查，并把链接给用户。
@@ -37,11 +40,19 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
    - 可以直接复制给客户或 IT 的话术，以及官方文档链接。
    多个邮箱时，把**要找同一个管理员的事合并成一段话术**，避免反复打扰客户。
 3. **代号**：没给的话，按「人 + 邮箱类型」起中文短代号，例如 `老板QQ`、`外贸阿里`。
-4. **授权码路线**：给用户一条在终端运行的命令（企业邮箱带上卡片里的 `--imap-host`）：
-   ```bash
-   python scripts/email_collector.py config add --name <代号> --email <邮箱> [--imap-host <服务器>]
-   ```
-   用户说配好了，再运行 `config test --account <代号>`。报告最早可见日期，以及 stderr 里的警告。出现「近 30 天」警告就停下，让客户先改收取范围。
+4. **授权码路线**：不要给用户发一串终端命令让他自己敲。
+   - 正常直接告诉他：「拿到授权码后直接发给我就行；如果客户不方便在聊天里发，跟我说一声『弹窗输入』，我会在电脑上弹出一个小密码框让您直接粘贴。」
+   - 收到用户在对话里发的授权码后，你通过标准输入代为写入并立刻测通（绝不用 `--password` 参数）：
+     ```bash
+     python scripts/email_collector.py config add --name <代号> --email <邮箱> [--imap-host <服务器>] --password-stdin
+     python scripts/email_collector.py config test --account <代号>
+     ```
+   - 如果用户选择弹窗输入，由你直接执行：
+     ```bash
+     python scripts/email_collector.py config add --name <代号> --email <邮箱> [--imap-host <服务器>] --gui
+     python scripts/email_collector.py config test --account <代号>
+     ```
+   - 测试后报告最早可见日期，以及 stderr 里的警告。出现「近 30 天」警告就停下，让客户先改收取范围。
 5. **导出路线**：给出 client-export-fallback.md 里对应软件的导出步骤，请用户把导出文件放到 `D:\SEO-Runs\<项目名>\导出邮件\<代号>\`。这个目录**不要放进 `原始资料`**。
 
 最后列一张表：代号 / 邮箱 / 路线 / 状态（已连通、等客户、等 IT、等导出文件）。
