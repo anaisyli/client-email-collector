@@ -1104,9 +1104,9 @@ class TestEmailCollector(unittest.TestCase):
         ec.shutil.which = lambda _: None
         ec.urllib.request.urlopen = lambda req, timeout=5: FakeResp()
         try:
-            mx = ec.lookup_mx("xhlmarketing.com")
+            mx = ec.lookup_mx("example-corp.com")
             self.assertEqual(mx, ["mx1.qiye.aliyun.com", "mx2.qiye.aliyun.com"])
-            diag = ec.diagnose_email("liyue@xhlmarketing.com")
+            diag = ec.diagnose_email("user@example-corp.com")
             self.assertEqual(diag["imap_host"], "imap.qiye.aliyun.com")
             self.assertEqual(diag["route"], "auth_code")
         finally:
