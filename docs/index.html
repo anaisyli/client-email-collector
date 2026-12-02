@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>邮箱资料整理操作指南 · v4 极简版</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-light: #eff6ff;
+      --primary-border: #bfdbfe;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --green-border: #a7f3d0;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --red: #b91c1c;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 6px 18px rgba(15, 23, 42, 0.03);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 15px;
+    }
+
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 0.88em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+      word-break: break-word;
+    }
+
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--text);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid var(--primary-border);
+    }
+    .badge.green {
+      background: var(--green-bg);
+      color: var(--green);
+      border-color: var(--green-border);
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.15s;
+    }
+    .btn-ghost:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      background: var(--surface-soft);
+    }
+
+    /* Layout */
+    .layout {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 74px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+    }
+    .toc {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .toc a {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .toc a:hover {
+      background: var(--surface-soft);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .toc a.active {
+      background: var(--primary-light);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .toc .toc-sub {
+      padding-left: 22px;
+      font-size: 13px;
+      font-weight: 400;
+    }
+
+    /* Main content */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      box-shadow: var(--shadow);
+    }
+    .hero {
+      background: linear-gradient(135deg, #ffffff 0%, #f0f6ff 100%);
+      border-color: var(--primary-border);
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 26px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-secondary);
+    }
+    .hero-meta {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Quick fill bar */
+    .quickfill {
+      background: #f8fafc;
+      border: 1px dashed var(--primary-border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .quickfill-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .quickfill-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--text);
+    }
+    .quickfill-hint {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .quickfill-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      font-size: 13.5px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    .field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Checklist */
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .progress-bar {
+      flex: 1;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.25s ease;
+    }
+    .progress-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .checklist {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .checklist li label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s;
+      background: #fff;
+    }
+    .checklist li label:hover { background: var(--surface-soft); }
+    .checklist input[type="checkbox"] {
+      margin-top: 4px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--green);
+      flex-shrink: 0;
+    }
+    .checklist li.done label {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: #065f46;
+    }
+    .checklist li.done span { text-decoration: line-through; opacity: 0.82; }
+
+    /* Headings & Sections */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 10px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .step-num.once { background: #64748b; }
+    .step-num.end { background: #0f766e; }
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.35;
+    }
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 16px;
+      color: var(--text);
+      border-left: 3px solid var(--primary);
+      padding-left: 10px;
+    }
+    h4 {
+      margin: 16px 0 8px;
+      font-size: 14.5px;
+      color: var(--text-secondary);
+    }
+    p { margin: 8px 0 12px; }
+    ul, ol { margin: 8px 0 12px; padding-left: 20px; }
+    li { margin: 5px 0; }
+
+    /* Callouts */
+    .callout {
+      padding: 13px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    .callout.info {
+      background: var(--primary-light);
+      border-color: var(--primary-border);
+    }
+    .callout.warn {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: #78350f;
+    }
+    .callout.danger {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: #7f1d1d;
+    }
+    .callout.ok {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: #064e3b;
+    }
+
+    /* Prompt boxes with copy button */
+    .prompt-box {
+      position: relative;
+      margin: 10px 0 16px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+    .prompt-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .copy-btn {
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .copy-btn:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .copy-btn.copied { background: var(--green); border-color: var(--green); color: #fff; }
+    .prompt-box pre {
+      margin: 0;
+      padding: 14px 16px;
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 12px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: #fff;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-soft);
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Tabs for 2A / 2B / 2C */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin: 12px 0 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 16px 0 36px;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; padding: 14px; }
+      .sidebar { position: static; }
+      .quickfill-grid { grid-template-columns: 1fr; }
+      .card { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>📧 邮箱资料整理操作指南</span>
+        <span class="badge">SOP v4 极简版</span>
+        <span class="badge green">全程只读 · 零命令行</span>
+      </div>
+      <div class="topbar-actions">
+        <a href="https://github.com/anaisyli/client-email-collector" target="_blank" rel="noopener">client-email-collector v1.2.2</a>
+        <span>·</span>
+        <a href="https://github.com/anaisyli/prepare-seo-knowledge-materials" target="_blank" rel="noopener">prepare-seo-knowledge-materials</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <p class="sidebar-title">操作目录</p>
+      <ul class="toc" id="toc">
+        <li><a href="#checklist" class="active">照着做：检查清单</a></li>
+        <li><a href="#troubleshoot">出问题先查这三个</a></li>
+        <li><a href="#step1">第 1 步 · 装取料技能（1次）</a></li>
+        <li><a href="#step2">第 2 步 · 装初筛技能（1次）</a></li>
+        <li><a href="#step3">第 3 步 · 预检与接邮箱</a></li>
+        <li><a href="#step3-1" class="toc-sub">3.1 去前 1 天预检</a></li>
+        <li><a href="#step3-2" class="toc-sub">3.2 连接客户邮箱</a></li>
+        <li><a href="#step3-3" class="toc-sub">3.3 软件导出兜底</a></li>
+        <li><a href="#step4">第 4 步 · 取料 → 初筛 → 交付</a></li>
+        <li><a href="#step4-1" class="toc-sub">4.1 取料（先列清单）</a></li>
+        <li><a href="#step4-1b" class="toc-sub">4.1b 本地/WhatsApp资料</a></li>
+        <li><a href="#step4-2" class="toc-sub">4.2 统一初筛</a></li>
+        <li><a href="#step4-3" class="toc-sub">4.3 交付 02_初筛包</a></li>
+        <li><a href="#wrapup">现场收尾（清码 + B/D类）</a></li>
+        <li><a href="#confirm">客户确认最后一关</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <section class="card hero">
+        <h1>邮箱 → 知识库：快速操作卡（v4 极简版）</h1>
+        <p>
+          把原本的「外部邮箱大师 + 200 行打补丁指令」合并成了自研独立技能 <strong>client-email-collector</strong>。
+          新电脑 10 秒装好，自带各家邮箱识别、官方帮助页/客服查询、客户微信话术、零终端/弹窗输授权码、近 30 天自动预警、软件导出兜底和多邮箱合并。
+        </p>
+        <div class="hero-meta">
+          <span class="badge green">全程只读：绝不删信、不标已读</span>
+          <span class="badge">第 1–2 步装机做一次，现场从第 3 步开始</span>
+        </div>
+      </section>
+
+      <section class="quickfill">
+        <div class="quickfill-head">
+          <span class="quickfill-title">⚡ 现场快捷填写（选填：填完后下面所有指令自动替换，直接复制就能发）</span>
+          <button type="button" class="btn-ghost" id="clearVarsBtn">清空填写</button>
+        </div>
+        <div class="quickfill-grid">
+          <div class="field">
+            <label for="varProject">项目名（如：阿尼森-2026-12）</label>
+            <input id="varProject" type="text" placeholder="留空则保持 &lt;项目名&gt;" />
+          </div>
+          <div class="field">
+            <label for="varCompany">客户公司名（如：苏州阿尼森科技）</label>
+            <input id="varCompany" type="text" placeholder="留空则保持 &lt;客户公司名&gt;" />
+          </div>
+          <div class="field">
+            <label for="varAccount">邮箱代号（如：老板QQ / 外贸阿里）</label>
+            <input id="varAccount" type="text" placeholder="留空则保持 &lt;邮箱代号&gt;" />
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="checklist">
+        <div class="step-header">
+          <h2>照着做：检查清单</h2>
+          <button type="button" class="btn-ghost" id="resetChecklistBtn" style="margin-left:auto">重置进度</button>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          <span class="progress-text" id="progressText">0 / 7 完成</span>
+        </div>
+        <ul class="checklist" id="checklistItems">
+          <li><label><input type="checkbox" data-check="c1" /><span>第 1 步：取料技能 <strong>client-email-collector</strong> 装好可用</span></label></li>
+          <li><label><input type="checkbox" data-check="c2" /><span>第 2 步：初筛技能 <strong>prepare-seo-knowledge-materials</strong> 装好可用</span></label></li>
+          <li><label><input type="checkbox" data-check="c3" /><span>第 3 步：去前预检完成；已接好客户邮箱（授权码或放到 <code>导出邮件\</code>），试连已查过最早可见日期</span></label></li>
+          <li><label><input type="checkbox" data-check="c4" /><span>第 4 步：4.1 先列清单 → 你确认 → 落盘并合并总 <code>mail-manifest.json</code> → 4.2 初筛 → <strong>校验通过</strong> → 拿走 <code>02_初筛包</code></span></label></li>
+          <li><label><input type="checkbox" data-check="c5" /><span>收尾：<strong>清空本机保存的客户授权码</strong></span></label></li>
+          <li><label><input type="checkbox" data-check="c6" /><span>收尾：B / D 类<strong>带回处理</strong>（不让带的用 <code>--withhold</code> 留在现场）</span></label></li>
+          <li><label><input type="checkbox" data-check="c7" /><span>收尾：把 <code>客户确认表.xlsx</code> 发给客户，<strong>收回后才入库</strong></span></label></li>
+        </ul>
+
+        <div class="callout warn" id="troubleshoot" style="margin-top:16px">
+          <strong>出问题时先查这三个：</strong>
+          <ol style="margin-bottom:0">
+            <li><strong>退出码是 3</strong>：有邮件没取到或被截断，看提示，断网的话用<strong>相同参数加 <code>--resume</code></strong> 接着取；</li>
+            <li><strong>取全箱没加 <code>--scan-limit 0</code></strong>：默认只扫最新 500 封，超限会警告并退出码 3；</li>
+            <li><strong>条件或模式冲突（退出码 2）</strong>：<code>--has-attachment</code> / <code>--folder</code> 不算检索条件；列清单时不能带 <code>--save-*</code> 或 <code>--resume</code>。</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="card" id="step1">
+        <div class="step-header">
+          <span class="step-num once">装机只做一次</span>
+          <h2>第 1 步 · 安装「客户邮箱取料助手」</h2>
+        </div>
+        <p>整段复制发给 WorkBuddy / AI 助手：</p>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 安装 client-email-collector</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="安装 client-email-collector 技能：
+https://github.com/anaisyli/client-email-collector
+装完确认一下版本号（python scripts/email_collector.py --version）能正常跑通即可，不用跑测试。"></pre>
+        </div>
+      </section>
+
+      <section class="card" id="step2">
+        <div class="step-header">
+          <span class="step-num once">装机只做一次</span>
+          <h2>第 2 步 · 安装「SEO 初筛」技能</h2>
+        </div>
+        <p>整段复制发给 WorkBuddy / AI 助手：</p>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 安装 prepare-seo-knowledge-materials</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="安装 prepare-seo-knowledge-materials 技能：
+https://github.com/anaisyli/prepare-seo-knowledge-materials
+装完确认技能已就绪即可，不用跑测试；只简要说明它的输入契约对「资料从哪来」有什么要求。"></pre>
+        </div>
+        <div class="callout info">
+          这两个技能在 GitHub 上都已经跑过完整测试，平常新电脑装机直接安装即可；只有怀疑某台电脑 Python 环境异常时，才需要手动跑一次 <code>python -m unittest discover -s tests</code> 排查。
+          另外，初筛技能只负责处理<strong>已经落盘到本地的资料</strong>（不连客户邮箱、不抓链接），所以 4.1 必须先跑完。
+        </div>
+      </section>
+
+      <section class="card" id="step3">
+        <div class="step-header">
+          <span class="step-num">第 3 步</span>
+          <h2>去前预检 + 接入客户邮箱</h2>
+        </div>
+
+        <h3 id="step3-1">3.1 去现场前 1 天（避免到场拆盲盒）</h3>
+        <p>提前 1 天发这句话给 AI，拿「去前 3 句微信预检话术」发给客户：</p>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 获取去前预检话术</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="明天要去客户现场提取邮箱资料，用 client-email-collector 给我发一下去前 3 句微信预检话术。"></pre>
+        </div>
+
+        <h3 id="step3-2">3.2 连接客户邮箱（一个邮箱和多个邮箱用同一段话）</h3>
+        <p>不用背各家菜单，也<strong>不需要自己开终端敲命令</strong>。把要接的邮箱列出来发给 AI：</p>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 识别服务商并准备连接</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="用 client-email-collector 连接这些客户邮箱，项目目录 D:\SEO-Runs\&lt;项目名&gt;：
+- &lt;邮箱代号&gt;：&lt;完整邮箱地址&gt;
+- &lt;代号2，如 外贸阿里，只有一个邮箱可删掉这行&gt;：&lt;完整邮箱地址&gt;"></pre>
+        </div>
+
+        <p>接下来按 AI 的回复做 3 步（3 分钟搞定）：</p>
+        <ol>
+          <li><strong>认服务商 + 拿话术</strong>：AI 通过内置域名 + 公共 DNS / DoH 自动认出企业邮箱，给你发给客户或客户 IT 的微信话术、官网帮助链接（微软 365 / Outlook / Google Workspace 会直接给导出步骤）。</li>
+          <li><strong>输入授权码（二选一，全程不敲命令）</strong>：
+            <ul>
+              <li><strong>最省事（默认）</strong>：拿到授权码后<strong>直接复制发给 AI</strong>，AI 会自动写入并立刻测连接（取完会自动清空本机文件，记得提醒客户去网页端把这条临时码删掉）。</li>
+              <li><strong>客户介意发进聊天框</strong>：直接对 AI 说「<strong>弹窗输入</strong>」，电脑上会弹出一个带星号遮盖的小密码框，粘贴点确定即可。</li>
+            </ul>
+          </li>
+          <li><strong>只读连测 + 防近 30 天坑</strong>：AI 跑完只读测试后，会报出收件箱<strong>最早能看到的邮件日期</strong>——如果不到 35 天，会直接警告你让客户把「收取范围」从近 30 天改成「全部」。</li>
+        </ol>
+
+        <div class="callout warn">
+          <strong>几个必避坑：</strong>
+          <ul style="margin-bottom:0">
+            <li><strong>QQ / 网易个人 / 阿里·钉钉 / 腾讯企业邮 / 网易企业邮</strong>：网页端都默认只给近 30 天邮件，务必让客户改成「全部」。</li>
+            <li><strong>阿里/钉钉企业邮</strong>：管理员先在域管后台放行「三方客户端访问策略」（约 5 分钟生效），本人再生成「三方客户端安全密码」；并把「收信软件删信」改成「不允许」。</li>
+            <li><strong>腾讯 / 网易企业邮 / 飞书邮箱</strong>：服务器地址脚本猜不出来，配置时须填写准确主机名（腾讯 <code>imap.exmail.qq.com</code>、网易企业邮 <code>imaphz.qiye.163.com</code>、飞书 <code>imap.feishu.cn</code>；飞书专用密码只能在飞书桌面端生成）。</li>
+            <li><strong>改了 QQ 主密码</strong>：之前生成的授权码会立即失效，需重新生成。</li>
+          </ul>
+        </div>
+
+        <h3 id="step3-3">3.3 什么时候改走「软件导出兜底」？</h3>
+        <p>遇到以下 3 种情况，不要跟授权码死磕：<strong>① 微软（M365 / Outlook / Hotmail / Live）或 Google Workspace</strong>（官方已停用密码登录）；<strong>② 客户 IT 不放行 / 账号未绑手机卡住</strong>；<strong>③ 客户介意交出授权码</strong>。</p>
+        <p>直接让 AI 按指南引导客户从 Foxmail / Outlook / Thunderbird / Google Takeout 导出 <code>.eml</code> 或 <code>.mbox</code>，放进下面的目录，取料时 AI 会用 <code>import-local</code> 自动一并导入：</p>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>导出文件放置目录（不要放进 原始资料 里面）</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;邮箱代号&gt;\"></pre>
+        </div>
+      </section>
+
+      <section class="card" id="step4">
+        <div class="step-header">
+          <span class="step-num">第 4 步</span>
+          <h2>取料 → 初筛 → 交付</h2>
+        </div>
+
+        <h3 id="step4-1">4.1 取料</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>参数项</th><th>默认值</th><th>怎么填</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>邮箱</strong></td><td>全部已接邮箱</td><td>默认把已连接邮箱和 <code>导出邮件\</code> 一起取；只取部分就写代号</td></tr>
+              <tr><td><strong>时间范围</strong></td><td>近 90 天</td><td>写 <code>2026-01-01 至 2026-06-30</code>；要全部写「不限」</td></tr>
+              <tr><td><strong>关键词</strong></td><td>无</td><td>有就填。<strong>只能填一个</strong>，多个词请分几次搜再合并</td></tr>
+              <tr><td><strong>文件夹</strong></td><td>所有文件夹</td><td>发给客户的目录册常在「已发送」里，<strong>不要只取 INBOX</strong></td></tr>
+              <tr><td><strong>要什么</strong></td><td>正文+附件</td><td>三选一：正文+附件 / 正文 / 附件。<strong>只取正文会丢掉目录册和报价单</strong></td></tr>
+              <tr><td><strong>最多多少封</strong></td><td>不限</td><td>需要就写数字，比如 <code>50</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>第一段 · 一键列清单（秒出，不下载正文和附件）</h4>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 4.1 列清单</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="用 client-email-collector 给 D:\SEO-Runs\&lt;项目名&gt; 取料：
+邮箱：全部（或指定代号：&lt;邮箱代号&gt;）
+范围：近 90 天          （或 2026-01-01 至 2026-06-30，或 不限）
+关键词：无              （只能填一个）
+文件夹：所有文件夹
+要什么：正文+附件
+最多：不限
+
+先列清单给我确认，保存成 取料清单-&lt;代号&gt;.md，不要下载附件、不要导出正文。"></pre>
+        </div>
+
+        <h4>第二段 · 确认后落盘并合并</h4>
+        <p>清单没问题，直接回复「<strong>确认，开始取料并合并</strong>」即可。如果要手动指定不同方案，切换下面标签页复制：</p>
+
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="tab-2a">2A 正文+附件（默认）</button>
+          <button type="button" class="tab-btn" data-tab="tab-2b">2B 只要正文</button>
+          <button type="button" class="tab-btn" data-tab="tab-2c">2C 只要附件</button>
+        </div>
+
+        <div class="tab-panel active" id="tab-2a">
+          <div class="prompt-box">
+            <div class="prompt-bar"><span>复制发送 · 2A 正文+附件落盘并合并</span><button class="copy-btn" type="button">复制</button></div>
+            <pre data-template="确认，可以开始取料。按下面规矩执行：
+1. 在线邮箱：按代号逐个落到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\（正文\ 和 附件\），
+   清单存成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;代号&gt;.json 和 取料清单-&lt;代号&gt;.md；
+2. 导出目录：若 D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;代号&gt;\ 下有文件，用 import-local 一并导入到对应代号目录；
+3. 合并清单：全部完成后用 merge-manifests 把所有 mail-manifest-*.json 合成一份
+   D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json（放在 原始资料 外面）。
+
+完成后报告每个代号的退出码、邮件数、附件保存/过滤/去重数、有没有没取到的。
+任何一个退出码是 3 就不算完成，把原因和续跑命令告诉我。"></pre>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="tab-2b">
+          <div class="prompt-box">
+            <div class="prompt-bar"><span>复制发送 · 2B 只要正文</span><button class="copy-btn" type="button">复制</button></div>
+            <pre data-template="确认，这批「&lt;邮箱代号&gt;」只要正文：用 --save-bodies 导出到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;邮箱代号&gt;\正文
+（每封一个 .md，保留段落和表格行结构），加 --save-manifest D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;邮箱代号&gt;.json
+和 --save-list D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;邮箱代号&gt;.md。
+全部邮箱完成后用 merge-manifests 合成总 mail-manifest.json，报告退出码和实际文件数。"></pre>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="tab-2c">
+          <div class="prompt-box">
+            <div class="prompt-bar"><span>复制发送 · 2C 只要附件</span><button class="copy-btn" type="button">复制</button></div>
+            <pre data-template="确认，这批「&lt;邮箱代号&gt;」只要附件：用 --save-attachments 下载到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;邮箱代号&gt;\附件，
+加 --save-manifest D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;邮箱代号&gt;.json
+和 --save-list D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;邮箱代号&gt;.md。
+全部邮箱完成后用 merge-manifests 合成总 mail-manifest.json，报告退出码和跳过情况。"></pre>
+          </div>
+        </div>
+
+        <div class="callout info">
+          <strong>取料规则速记：</strong>
+          中文关键词和中文发件人一律本地匹配；跨文件夹同一封信（按 Message-ID）只取一次；小于 15KB 的内嵌小图自动过滤、签名图自动去重、业务截图进 <code>附件\内嵌图\</code>；超 50MB 附件默认跳过（需要时加 <code>--max-mb 200</code>）；<code>02_初筛包</code>、<code>导出邮件</code>、<code>mail-manifest*.json</code>、<code>取料清单*.md</code> 都放在 <code>原始资料</code> 外面。
+        </div>
+
+        <h3 id="step4-1b">4.1b 邮箱以外的资料（电脑本地 + WhatsApp）</h3>
+        <ul>
+          <li>先建 <code>D:\SEO-Runs\&lt;项目名&gt;\原始资料</code>，把客户确认过的电脑文件夹、WhatsApp「导出聊天 → 附带媒体」整个<strong>复制</strong>进去（不是移动）。</li>
+          <li><strong>不用改名、不用分类、不用整理</strong>；只需确保 <code>02_初筛包</code> 不要放进 <code>原始资料</code> 里面。</li>
+        </ul>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 生成资料目录（只看文件名和大小）</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="用 prepare-seo-knowledge-materials 给 D:\SEO-Runs\&lt;项目名&gt;\原始资料 生成一份资料目录，
+保存成 D:\SEO-Runs\&lt;项目名&gt;\资料目录.md。
+只看文件名和大小，不要读取文件内容。完成后告诉我文件数和总大小。"></pre>
+        </div>
+
+        <h3 id="step4-2">4.2 初筛（所有邮箱落盘并合并总清单后，统一只跑这一次）</h3>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 4.2 统一初筛</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="使用 $prepare-seo-knowledge-materials 初筛 D:\SEO-Runs\&lt;项目名&gt;\原始资料。
+
+我确认，这批资料可以用于本次知识库初筛，范围仅限本次提供的资料。
+
+客户名称：&lt;客户公司名&gt;。
+整理包输出到 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包，工作文件放在 D:\SEO-Runs\&lt;项目名&gt;\_working。
+附件关联用 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json（没有这个文件就不传）。
+必须用 skill 自带脚本搬文件和校验，不要自己写脚本。
+verify_package.py 报告 &quot;verified&quot;: true 才算完成；把校验结果和客户确认表里的条数告诉我。
+客户确认表要写成客户看得懂的话，不要出现 R2、B 这类内部代码。
+
+不要修改源文件（这一条没有例外）。
+可以联网，但联网只用于技术性目的：安装或查询解析/OCR 依赖、查某种格式怎么解。
+禁止用联网去获取任何「内容」——不要访问邮件正文里的链接、不要下载云附件、
+不要用搜索结果补充或印证知识要点。所有内容必须且只能来自我上面指定的目录。"></pre>
+        </div>
+        <div class="callout danger">
+          <strong>⚠️ 「我确认……范围仅限本次提供的资料」这句不能省</strong>——范围确认是硬门槛，缺这句技能会在读正文前直接停下。
+        </div>
+
+        <h3 id="step4-3">4.3 交付：拿走 <code>02_初筛包</code> 整个文件夹</h3>
+        <p>交付前先确认 <code>审计记录\校验结果.json</code> 里 <code>verified</code> 是 <code>true</code>。<strong><code>02_初筛包</code> 是内部资料，不要整包直接转发给客户</strong>；<code>原始资料/</code> 客户不在意可拷走留档，在意则不拷，且绝不能直接当知识库喂进去。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>区域</th><th>放什么</th><th>能直接入库吗</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>00_总清单.md</code></td><td>分类数量、搬运状态、附件情况，<strong>先看这个</strong></td><td>—</td></tr>
+              <tr><td><code>客户确认表.xlsx</code></td><td>等客户确认的内容和没带走的文件，<strong>发给客户的只有这个</strong></td><td>—</td></tr>
+              <tr><td><code>A-原文保留/</code></td><td>A 类原件副本，按业务标签分文件夹，竞对单独一个文件夹</td><td>✅（竞对不能当公司事实）</td></tr>
+              <tr><td><code>B-待清理/</code></td><td>B 类副本和 <code>B-清单.md</code>（该删哪儿）</td><td>❌ 带回清理后才行</td></tr>
+              <tr><td><code>C-知识点/</code></td><td>知识点和来源文件副本</td><td>知识点 ✅，来源 ❌</td></tr>
+              <tr><td><code>D-待定/</code></td><td>D 类副本和 <code>D-清单.md</code>（还缺什么）</td><td>❌ 待定</td></tr>
+              <tr><td><code>E-排除/</code></td><td>E 类原件副本和完整清单（含原因），方便回头检查</td><td>❌</td></tr>
+              <tr><td><code>审计记录/</code></td><td>盘点、判定和校验结果，含本机路径</td><td>❌ 不外发</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="wrapup">
+        <div class="step-header">
+          <span class="step-num end">现场收尾</span>
+          <h2>清码 + B / D 类带回处理</h2>
+        </div>
+        <h3>1. 清空本机保存的客户授权码（离开前必做）</h3>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 清空本机客户授权码</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="这个客户的邮箱已经全部取完了，请用 client-email-collector 运行 config clear-all --yes 清空本机保存的客户授权码。"></pre>
+        </div>
+
+        <h3>2. B / D 类带回处理（不要在客户现场清）</h3>
+        <p>现场只做「取料 → 初筛 → 打包带走」。B / D 类耗时长、token 消耗大，且需要知识库运营专人判断边界：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>客户态度</th><th>怎么做</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>允许带走</strong></td><td>随 <code>02_初筛包</code> 一起带回公司，由知识库运营人员专门清洗</td></tr>
+              <tr><td><strong>有些文件不让带走</strong></td><td>把文件名写进文本文件（一行一个），让 agent 用 <code>--withhold</code> 重建到新空目录，确认表第二页会列出它们（<strong>不要手工删包里的文件，校验会失败</strong>）</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="confirm">
+        <div class="step-header">
+          <span class="step-num end">最后一关</span>
+          <h2>客户确认：收回后才入库</h2>
+        </div>
+        <p><strong>发给客户的只有 <code>客户确认表.xlsx</code>，不要发整个整理包。</strong></p>
+        <ol>
+          <li>打开表格检查一遍，确认说的都是客户看得懂的话。</li>
+          <li>发给客户，请客户在「您的选择」一列选 <strong>保留 / 不用 / 需要修改</strong>，有问题写在备注里（第二页是没有带走的文件）。</li>
+          <li>收回表格后按客户选择处理：保留 → 使用；不用 → 不进知识库；需要修改 → 按备注修改后使用。</li>
+        </ol>
+        <div class="callout warn">
+          <strong>不要手工改表头，也不要删隐藏的「编号」列</strong>，下游靠编号对应回原文件。
+        </div>
+      </section>
+
+      <footer>
+        client-email-collector &amp; prepare-seo-knowledge-materials · 邮箱 → 知识库 SOP v4
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var STORAGE_CHECK = "sop_v4_checks";
+      var STORAGE_VARS = "sop_v4_vars";
+
+      // 1. Checklist persistence
+      var checkboxes = Array.prototype.slice.call(document.querySelectorAll('#checklistItems input[type="checkbox"]'));
+      var progressFill = document.getElementById("progressFill");
+      var progressText = document.getElementById("progressText");
+
+      function loadChecks() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_CHECK) || "{}"); } catch (e) { return {}; }
+      }
+      function saveChecks(state) {
+        try { localStorage.setItem(STORAGE_CHECK, JSON.stringify(state)); } catch (e) {}
+      }
+      function renderChecks() {
+        var state = loadChecks();
+        var done = 0;
+        checkboxes.forEach(function (cb) {
+          var key = cb.getAttribute("data-check");
+          cb.checked = !!state[key];
+          cb.closest("li").classList.toggle("done", cb.checked);
+          if (cb.checked) done++;
+        });
+        var pct = checkboxes.length ? Math.round((done / checkboxes.length) * 100) : 0;
+        progressFill.style.width = pct + "%";
+        progressText.textContent = done + " / " + checkboxes.length + " 完成";
+      }
+      checkboxes.forEach(function (cb) {
+        cb.addEventListener("change", function () {
+          var state = loadChecks();
+          state[cb.getAttribute("data-check")] = cb.checked;
+          saveChecks(state);
+          renderChecks();
+        });
+      });
+      document.getElementById("resetChecklistBtn").addEventListener("click", function () {
+        saveChecks({});
+        renderChecks();
+      });
+      renderChecks();
+
+      // 2. Quick-fill variables across all prompt templates
+      var varProject = document.getElementById("varProject");
+      var varCompany = document.getElementById("varCompany");
+      var varAccount = document.getElementById("varAccount");
+      var pres = Array.prototype.slice.call(document.querySelectorAll("pre[data-template]"));
+
+      function loadVars() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_VARS) || "{}"); } catch (e) { return {}; }
+      }
+      function saveVars(v) {
+        try { localStorage.setItem(STORAGE_VARS, JSON.stringify(v)); } catch (e) {}
+      }
+      function applyTemplates() {
+        var p = varProject.value.trim();
+        var c = varCompany.value.trim();
+        var a = varAccount.value.trim();
+        saveVars({ project: varProject.value, company: varCompany.value, account: varAccount.value });
+
+        pres.forEach(function (pre) {
+          var text = pre.getAttribute("data-template");
+          if (p) text = text.replace(/<项目名>/g, p);
+          if (c) text = text.replace(/<客户公司名>/g, c);
+          if (a) {
+            text = text.replace(/<邮箱代号>/g, a);
+            text = text.replace(/<代号，单个邮箱可不写，多邮箱如 老板QQ>/g, a);
+            text = text.replace(/<代号>/g, a);
+          }
+          pre.textContent = text;
+        });
+      }
+      var savedV = loadVars();
+      if (savedV.project) varProject.value = savedV.project;
+      if (savedV.company) varCompany.value = savedV.company;
+      if (savedV.account) varAccount.value = savedV.account;
+      [varProject, varCompany, varAccount].forEach(function (inp) {
+        inp.addEventListener("input", applyTemplates);
+      });
+      document.getElementById("clearVarsBtn").addEventListener("click", function () {
+        varProject.value = "";
+        varCompany.value = "";
+        varAccount.value = "";
+        applyTemplates();
+      });
+      applyTemplates();
+
+      // 3. Copy buttons
+      document.querySelectorAll(".prompt-box .copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var pre = btn.closest(".prompt-box").querySelector("pre");
+          var text = pre ? pre.textContent : "";
+          function markCopied() {
+            btn.textContent = "已复制 ✓";
+            btn.classList.add("copied");
+            setTimeout(function () {
+              btn.textContent = "复制";
+              btn.classList.remove("copied");
+            }, 1600);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(markCopied).catch(function () {
+              fallbackCopy(text, markCopied);
+            });
+          } else {
+            fallbackCopy(text, markCopied);
+          }
+        });
+      });
+
+      function fallbackCopy(text, cb) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); cb(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      // 4. Tabs (2A / 2B / 2C)
+      document.querySelectorAll(".tab-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var targetId = btn.getAttribute("data-tab");
+          document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+          document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
+          btn.classList.add("active");
+          document.getElementById(targetId).classList.add("active");
+        });
+      });
+
+      // 5. Active TOC highlight on scroll
+      var tocLinks = Array.prototype.slice.call(document.querySelectorAll("#toc a"));
+      var targets = tocLinks.map(function (a) {
+        return document.querySelector(a.getAttribute("href"));
+      }).filter(Boolean);
+
+      function updateActiveToc() {
+        var scrollY = window.scrollY + 110;
+        var current = targets[0];
+        for (var i = 0; i < targets.length; i++) {
+          if (targets[i].offsetTop <= scrollY) current = targets[i];
+        }
+        tocLinks.forEach(function (a) {
+          a.classList.toggle("active", current && a.getAttribute("href") === "#" + current.id);
+        });
+      }
+      window.addEventListener("scroll", updateActiveToc, { passive: true });
+      updateActiveToc();
+    })();
+  </script>
+</body>
+</html>
