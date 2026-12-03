@@ -13,7 +13,7 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
 
 ## 硬约束
 
-1. **只读**：脚本只用 `SELECT ... readonly` 和 `BODY.PEEK[...]` / `BODYSTRUCTURE`，没有删信、移动、标记已读、发信功能。不要自己另写脚本连客户邮箱。
+1. **只读**：脚本只用 `SELECT ... readonly` 和 `BODY.PEEK[...]` / `BODYSTRUCTURE`，没有删信、移动、标记已读、发信功能。**绝不要在客户或同事电脑上临时修改本技能脚本**，也不要私自切到外部邮箱 MCP 替代取料（遇到大邮箱限频时按下方分片/冷却/导出兜底规矩处理）。
 2. **零命令行门槛保存授权码**：**绝不要让非技术用户自己开 PowerShell 或终端敲 `cd`/`python` 命令**。
    - **默认方式**：让用户拿到授权码后**直接在对话里发给你**，你用 `--password-stdin` 写入 `.local/accounts.json`（绝不把密码写进命令行参数 `--password`），并立即跑 `config test`；取料全部完成后用 `config clear-all --yes` 清空本机文件，并提醒客户去网页端删掉这条临时授权码。
    - **如果用户/客户介意把授权码发进聊天框**：直接由你在后台运行 `config add ... --gui` 弹出本机图形密码输入框，让用户在弹窗里粘贴点「确定」（依然不用敲任何命令）。
@@ -33,11 +33,9 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
    - `client_export`：微软 / Google Workspace，不支持授权码，走导出文件；
    - `check_admin_or_export`：先问管理员，开不了就走导出；
    - `search_official_help`：未收录，先问客户 IT 要 IMAP 地址，或者查官方帮助。
-2. **给用户这个邮箱的一张卡**，内容取自 provider-cards.md 对应卡片：
-   - 是哪家、走哪条路、要不要找管理员；
-   - 开通步骤，用这家官方的叫法；
-   - 收取范围要不要改成「全部」；
-   - 可以直接复制给客户或 IT 的话术，以及官方文档链接。
+2. **给用户这个邮箱的一张双路线说明卡**，内容严格取自 provider-cards.md 和 client-export-fallback.md 对应条目（**连接邮箱时就把两条路一次说清楚，供客户自己选**）：
+   - **路线一（首选 · 授权码只读直连）**：是哪家、要不要找管理员、官方开通步骤、收取范围要不要改成「全部」、可直接复制给客户或 IT 的话术，以及官方文档链接；
+   - **路线二（备选 · 导出文件离线导入，针对大邮箱 / 不便给授权码 / 微软谷歌停用密码）**：按官网真实能力写明「网页端能不能批量导」「导出是什么格式（`.eml` / `.mbox`）」「实际用什么客户端导出」（注意：阿里/腾讯普通网页端不支持按文件夹批量导出，必须通过 Foxmail / Mac 邮件 / 企业微信或飞书桌面端，或管理员归档后台）。
    多个邮箱时，把**要找同一个管理员的事合并成一段话术**，避免反复打扰客户。
 3. **代号**：没给的话，按「人 + 邮箱类型」起中文短代号，例如 `老板QQ`、`外贸阿里`。
 4. **授权码路线**：不要给用户发一串终端命令让他自己敲。
@@ -63,7 +61,7 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
 
 参数：项目目录、范围（默认近 90 天）、关键词（可选，单值）、要哪些邮箱（默认全部已配置的邮箱，加上 `导出邮件\` 下的所有代号）。
 
-**第一步：列清单，然后停下等确认。** 每个在线邮箱运行（下面以 `<项目目录>` 代表 Windows 的 `D:\SEO-Runs\<项目名>` 或 Mac 的 `~/SEO-Runs/<项目名>`）：
+**第一步：列清单 + 智能体检，然后停下等确认。** 每个在线邮箱运行（下面以 `<项目目录>` 代表 Windows 的 `D:\SEO-Runs\<项目名>` 或 Mac 的 `~/SEO-Runs/<项目名>`；大范围检索脚本会自动按 `--chunk-days 30` 分月切片并精简头字段，若某文件夹仍触发服务端限频熔断，先等 5~10 分钟冷却或缩窄 `--since/--before` / 单选 `已发送` 文件夹分段跑）：
 
 ```bash
 python scripts/email_collector.py search --account <代号> <检索条件> --all-folders --limit 0 --scan-limit 0 \
@@ -72,19 +70,26 @@ python scripts/email_collector.py search --account <代号> <检索条件> --all
 
 - 检索条件：`--days 90`、`--since/--before`、`--keyword`，或者用户说「不限」时用 `--all`。至少要有一个。
 - **跨系统项目根目录**：Windows 默认 `D:\SEO-Runs\<项目名>`，macOS/Linux 默认 `~/SEO-Runs/<项目名>`（用户只给项目名时按当前操作系统选对应的根目录）。
-- 导出文件不需要列清单，统计一下文件数和大小即可。
-- 向用户汇报：每个代号命中几封、带附件的几封、跨文件夹去重几封、退出码。
+- 导出文件不需要连网列清单，统计一下 `导出邮件/` 里的文件数和大小即可。
+- 向用户汇报清单统计与 **`health_check` 智能体检摘要**，并明确给出 **A / B / C 三档落盘方案及推荐档** 等用户拍板：
+  - **A 档 · 极简纯资料（大邮箱/3 个月以上历史推荐）**：只要非单据文档附件，不存邮件正文（`--has-attachment --only-docs --skip-transaction-docs --save-attachments ...`，不传 `--save-bodies`）；
+  - **B 档 · 标准去噪（近 1~3 个月或 FAE/技术支持邮箱推荐）**：保留正文 + 非单据文档附件，自动跳过非文档图与财务/订单/物流单据（`--only-docs --skip-transaction-docs --save-bodies ... --save-attachments ...`）；
+  - **C 档 · 全量原样（小邮箱或怕漏任何图片/单据时）**：正文和所有附件全落盘（不额外加过滤参数）。
+  *(说明：选 A 档或 B 档时，被跳过的附件文件名依然完整记在 `取料清单` 和 `mail-manifest` 里，事后需要随时可补拉。)*
 
-**第二步：用户确认后落盘。** 每个代号一个子目录：
+**第二步：用户确认方案（A / B / C 档或指定条件）后落盘。** 每个代号一个子目录（按用户选定的档位加上对应过滤参数）：
 
 ```bash
+# 例：B 档（标准去噪）；若选 A 档则删去 --save-bodies 并加 --has-attachment；若选 C 档则删去 --only-docs --skip-transaction-docs
 python scripts/email_collector.py search --account <代号> <同样的检索条件> --all-folders --limit 0 --scan-limit 0 \
+  --only-docs --skip-transaction-docs \
   --save-bodies      "<项目目录>/原始资料/邮箱/<代号>/正文" \
   --save-attachments "<项目目录>/原始资料/邮箱/<代号>/附件" \
   --save-manifest    "<项目目录>/mail-manifest-<代号>.json" \
   --save-list        "<项目目录>/取料清单-<代号>.md"
 
 python scripts/email_collector.py import-local --input "<项目目录>/导出邮件/<代号>" --account <代号> \
+  --only-docs --skip-transaction-docs \
   --save-bodies "<项目目录>/原始资料/邮箱/<代号>/正文" --save-attachments "<项目目录>/原始资料/邮箱/<代号>/附件" \
   --save-manifest "<项目目录>/mail-manifest-<代号>.json" --save-list "<项目目录>/取料清单-<代号>.md"
 ```

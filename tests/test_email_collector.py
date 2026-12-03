@@ -146,6 +146,7 @@ class FakeImapServer:
 
     def __init__(self, folders_data, *, badcharset_on_nonascii=True, support_id=True,
                  drop_once_on_fetch=False, always_drop_on_fetch=False,
+                 always_drop_header_fetch=False,
                  omit_uid_in_multi=False, silent_empty_on_nonascii=False, literal_names=False):
         self.folders_data = folders_data
         self.badcharset_on_nonascii = badcharset_on_nonascii
@@ -154,6 +155,7 @@ class FakeImapServer:
         self.support_id = support_id
         self.drop_once_on_fetch = drop_once_on_fetch
         self.always_drop_on_fetch = always_drop_on_fetch
+        self.always_drop_header_fetch = always_drop_header_fetch
         self.omit_uid_in_multi = omit_uid_in_multi
 
         self.commands_log = []
@@ -287,14 +289,29 @@ class FakeImapServer:
                 conn.sendall(("%s OK FETCH completed\r\n" % tag).encode())
                 return
             is_full = "BODY.PEEK[]" in what
+            if self.always_drop_header_fetch and not is_full:
+                try:
+                    conn.shutdown(socket.SHUT_RDWR)
+                except Exception:
+                    pass
+                conn.close()
+                return
             if is_full:
                 for u in uid_set:
                     self.fetch_full_calls.append((selected, u))
                 if self.always_drop_on_fetch:
+                    try:
+                        conn.shutdown(socket.SHUT_RDWR)
+                    except Exception:
+                        pass
                     conn.close()
                     return
                 if self.drop_once_on_fetch and self._drop_count == 0:
                     self._drop_count += 1
+                    try:
+                        conn.shutdown(socket.SHUT_RDWR)
+                    except Exception:
+                        pass
                     conn.close()
                     return
 
@@ -331,29 +348,50 @@ class FakeImapServer:
         up = crit.upper().strip()
         if up == "ALL":
             return msgs
-        if up == "UNSEEN":
-            return [m for m in msgs if "\\Seen" not in m.get("flags", "")]
+        pool = list(msgs)
+        if "UNSEEN" in up.split():
+            pool = [m for m in pool if "\\Seen" not in m.get("flags", "")]
+        m_since = re.search(r"\bSINCE\s+(\d{1,2}-[A-Za-z]{3}-\d{4})", crit, re.I)
+        m_before = re.search(r"\bBEFORE\s+(\d{1,2}-[A-Za-z]{3}-\d{4})", crit, re.I)
+        if m_since or m_before:
+            from datetime import datetime as _dt
+            s_dt = _dt.strptime(m_since.group(1), "%d-%b-%Y") if m_since else None
+            b_dt = _dt.strptime(m_before.group(1), "%d-%b-%Y") if m_before else None
+            filtered = []
+            for m in pool:
+                msg_obj = email.message_from_bytes(m["raw"])
+                _, ts = ec.parse_date(msg_obj.get("Date", ""))
+                if ts is None:
+                    continue
+                if s_dt and ts < s_dt:
+                    continue
+                if b_dt and ts >= b_dt:
+                    continue
+                filtered.append(m)
+            pool = filtered
         # 提取引号里的关键词（支持 SUBJECT / BODY / OR）
         quoted = re.findall(r'"([^"]+)"', crit)
         if quoted:
             kw = quoted[-1].lower()
             hits = []
-            for m in msgs:
+            for m in pool:
                 raw_text = m["raw"].decode("utf-8", errors="ignore")
                 subj_m = re.search(r"(?im)^Subject:\s*(.+)$", raw_text)
                 subj = decode_rfc2047(subj_m.group(1)) if subj_m else ""
                 if kw in subj.lower() or kw in raw_text.lower():
                     hits.append(m)
             return hits
-        return msgs
+        return pool
 
 
 @contextlib.contextmanager
-def patch_imap_ssl(port: int):
+def patch_imap_ssl(port: int, recorded_timeouts=None):
     orig = ec.imaplib.IMAP4_SSL
 
     class PlainMock(imaplib.IMAP4):
-        def __init__(self, host, _port=993):
+        def __init__(self, host, _port=993, timeout=None):
+            if recorded_timeouts is not None:
+                recorded_timeouts.append(timeout)
             super().__init__("127.0.0.1", port)
 
     ec.imaplib.IMAP4_SSL = PlainMock
@@ -1150,6 +1188,204 @@ class TestEmailCollector(unittest.TestCase):
                 sys.modules.pop("tkinter", None)
             else:
                 sys.modules["tkinter"] = orig_tk
+
+    def test_25_compact_headers_and_socket_timeout(self):
+        """大邮箱优化：只拉 4 个核心头字段（HEADER.FIELDS），且 IMAP4_SSL 收到 60 秒超时。"""
+        m1 = build_mail("紧凑头测试", "A", "a@x.com", body_plain="正文", msgid="h1@x")
+        srv = FakeImapServer({"INBOX": {"msgs": [{"uid": 1, "raw": m1}]}})
+        timeouts = []
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            with patch_imap_ssl(srv.port, recorded_timeouts=timeouts):
+                args = ec.build_parser().parse_args(["search", "--config", cfg, "--all", "--list-attachments"])
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    ec.cmd_search(args)
+            self.assertIn(60, timeouts)
+            fetch_cmds = [c for c in srv.commands_log if "FETCH" in c and "HEADER.FIELDS" in c]
+            self.assertTrue(len(fetch_cmds) >= 1)
+        srv.close()
+
+    def test_26_date_chunking_splits_large_range(self):
+        """超过 --chunk-days 的日期范围自动按片分段检索并合并结果。"""
+        base_ts = int(time.mktime(time.strptime("2026-03-15 12:00:00", "%Y-%m-%d %H:%M:%S")))
+        msgs = [
+            {"uid": 1, "raw": build_mail("1月信", "A", "a@x.com", ts=base_ts - 60 * 86400, msgid="jan@x")},
+            {"uid": 2, "raw": build_mail("2月信", "B", "b@x.com", ts=base_ts - 30 * 86400, msgid="feb@x")},
+            {"uid": 3, "raw": build_mail("3月信", "C", "c@x.com", ts=base_ts, msgid="mar@x")},
+        ]
+        srv = FakeImapServer({"INBOX": {"msgs": msgs}})
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            manifest = os.path.join(tmp, "m.json")
+            with patch_imap_ssl(srv.port):
+                args = ec.build_parser().parse_args([
+                    "search", "--config", cfg,
+                    "--since", "2026-01-01", "--before", "2026-04-01",
+                    "--chunk-days", "30", "--limit", "0", "--save-manifest", manifest,
+                ])
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    ec.cmd_search(args)
+            search_cmds = [c for c in srv.commands_log if "SEARCH " in c and "SINCE" in c]
+            self.assertGreaterEqual(len(search_cmds), 3)
+            with open(manifest, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual({r["uid"] for r in data["results"]}, {"1", "2", "3"})
+        srv.close()
+
+    def test_27_consecutive_failure_circuit_breaker(self):
+        """连续多批失败时自动熔断止损，退出码 3 且其余 UID 记入 failed。"""
+        msgs = [{"uid": i, "raw": build_mail("信 %d" % i, "A", "a@x.com")} for i in range(1, 16)]
+        srv = FakeImapServer({"INBOX": {"msgs": msgs}}, always_drop_header_fetch=True)
+        orig_delay = ec.ReadonlySearchClient.RETRY_DELAY
+        ec.ReadonlySearchClient.RETRY_DELAY = 0
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                cfg = make_cfg(tmp, port=srv.port)
+                manifest = os.path.join(tmp, "m.json")
+                err = io.StringIO()
+                with patch_imap_ssl(srv.port):
+                    args = ec.build_parser().parse_args([
+                        "search", "--config", cfg, "--all", "--batch-size", "1",
+                        "--limit", "0", "--scan-limit", "0", "--save-manifest", manifest,
+                    ])
+                    with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                        ec.cmd_search(args)
+                self.assertEqual(cm.exception.code, 3)
+                self.assertIn("限频", err.getvalue())
+                with open(manifest, encoding="utf-8") as f:
+                    data = json.load(f)
+                self.assertEqual(len(data["failed"]), 15)
+                login_count = sum(1 for c in srv.commands_log if "LOGIN" in c)
+                # 5 批 × 2 次重连 = 10 次左右，远低于 15 批 × 2 = 30 次
+                self.assertLess(login_count, 20)
+        finally:
+            ec.ReadonlySearchClient.RETRY_DELAY = orig_delay
+            srv.close()
+
+    def test_28_list_health_check_and_abc_recommendation(self):
+        """列清单自动输出体检报告与 A/B/C 档推荐。"""
+        big_results = []
+        for i in range(320):
+            atts = []
+            if i < 15:
+                atts = [{"filename": "PI_%d.pdf" % i, "kind": "attachment", "bytes": 1000}]
+            elif i < 25:
+                atts = [{"filename": "SPA-100 Datasheet.pdf", "kind": "attachment", "bytes": 50000}]
+            elif i < 80:
+                atts = [{"filename": "banner.jpg", "kind": "attachment", "bytes": 5000}]
+            big_results.append({
+                "folder": "INBOX", "sender": "no-reply@notify.com" if i < 30 else "sales@x.com",
+                "subject": "DHL一次性验证码" if i < 30 else "Re: Inquiry", "attachments": atts,
+            })
+        h_a = ec.analyze_list_health(big_results)
+        self.assertEqual(h_a["recommended_tier"], "A")
+        self.assertEqual(h_a["suspected_transaction_docs"], 15)
+        self.assertEqual(h_a["likely_useful_docs"], 10)
+        md_lines = "\n".join(ec.format_health_check_lines(h_a))
+        self.assertIn("👉 [推荐] **A 档", md_lines)
+
+        h_c = ec.analyze_list_health([
+            {"folder": "已发送", "sender": "sales@x.com", "subject": "Catalog",
+             "attachments": [{"filename": "Catalog.pdf", "kind": "attachment", "bytes": 20000}]}
+        ])
+        self.assertEqual(h_c["recommended_tier"], "C")
+
+    def test_29_attachment_filters_and_bodystructure_preskip(self):
+        """--only-docs / --skip-transaction-docs 精准拦单据、不误杀型号，且附件模式下预跳过不发 BODY.PEEK[]。"""
+        # 边界正则检查：绝不误杀常见技术文档词
+        for keep_name in [
+            "SPA-18-40-50.pdf", "Power Sensor Datasheet.pdf",
+            "Cable Assembly Test Report.pdf", "API Guide.pdf", "6517B vs STB6690H.xlsx",
+        ]:
+            self.assertIsNone(ec.classify_attachment_skip(keep_name, "attachment",
+                                                          allowed_exts=ec.DOC_EXTS, skip_transaction_docs=True), keep_name)
+        for drop_name in [
+            "2026-12-01 CUSTOMER PAYMENT TO COMPANY SPI20261130.pdf",
+            "PO_26-27_013.pdf", "SPI20260930 (1).pdf", "Quotation_2026.xlsx",
+            "代理报关委托书.pdf", "报价单.xlsx",
+        ]:
+            self.assertEqual(ec.classify_attachment_skip(drop_name, "attachment",
+                                                           allowed_exts=ec.DOC_EXTS, skip_transaction_docs=True),
+                             "transaction_doc", drop_name)
+
+        m_tech = build_mail("技术资料", "A", "a@x.com", body_plain="看附件",
+                            attachments=[{"filename": "SPA-18-40-50 Datasheet.pdf", "data": b"%PDF-tech"}])
+        m_po = build_mail("订单", "B", "b@x.com", body_plain="PO",
+                          attachments=[{"filename": "PO_26-27_013.pdf", "data": b"%PDF-po"}])
+        m_img = build_mail("纯图片", "C", "c@x.com", body_plain="img",
+                           attachments=[{"filename": "photo.jpg", "data": b"JPGDATA", "subtype": "jpeg"}])
+        m_plain = build_mail("纯文本", "D", "d@x.com", body_plain="hello only text")
+
+        srv = FakeImapServer({
+            "INBOX": {"msgs": [
+                {"uid": 1, "raw": m_tech},
+                {"uid": 2, "raw": m_po},
+                {"uid": 3, "raw": m_img},
+                {"uid": 4, "raw": m_plain},
+            ]}
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(tmp, port=srv.port)
+            atts_dir = os.path.join(tmp, "附件")
+            manifest = os.path.join(tmp, "m.json")
+            list_md = os.path.join(tmp, "清单.md")
+            with patch_imap_ssl(srv.port):
+                args = ec.build_parser().parse_args([
+                    "search", "--config", cfg, "--all", "--limit", "0",
+                    "--has-attachment", "--only-docs", "--skip-transaction-docs",
+                    "--save-attachments", atts_dir, "--save-manifest", manifest, "--save-list", list_md,
+                ])
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    ec.cmd_search(args)
+            # BODYSTRUCTURE 预过滤生效：只下载了 uid 1 的整封信，2/3/4 都没下载全文！
+            self.assertEqual([u for _, u in srv.fetch_full_calls], ["1"])
+            self.assertEqual(os.listdir(atts_dir), ["SPA-18-40-50 Datasheet.pdf"])
+            with open(manifest, encoding="utf-8") as f:
+                data = json.load(f)
+            by_uid = {r["uid"]: r for r in data["results"]}
+            self.assertNotIn("4", by_uid)
+            self.assertEqual(by_uid["2"]["attachments"][0]["skipped"], "transaction_doc")
+            self.assertEqual(by_uid["3"]["attachments"][0]["skipped"], "non_doc_ext")
+            with open(list_md, encoding="utf-8") as f:
+                md = f.read()
+            self.assertIn("PO_26-27_013.pdf [已跳过:transaction_doc]", md)
+        srv.close()
+
+    def test_30_import_local_apple_mail_bundle_and_filters(self):
+        """import-local 支持 Apple Mail .mbox 文件夹包、自动忽略 __MACOSX/._*，并支持过滤参数。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "mac_export")
+            bundle = os.path.join(src, "已发送.mbox")
+            os.makedirs(bundle, exist_ok=True)
+            mb = mailbox.mbox(os.path.join(bundle, "mbox"))
+            mb.add(build_mail("产品手册", "A", "a@x.com", body_plain="看附件",
+                              attachments=[
+                                  {"filename": "User Manual.pdf", "data": b"%PDF-manual"},
+                                  {"filename": "SPI20261201.pdf", "data": b"%PDF-spi"},
+                                  {"filename": "logo.png", "data": b"PNGDATA", "subtype": "png"},
+                              ], msgid="apple1@x"))
+            mb.flush()
+            mb.close()
+            # 模拟 macOS 压缩包垃圾目录与 ._ 文件
+            os.makedirs(os.path.join(src, "__MACOSX", "已发送.mbox"), exist_ok=True)
+            with open(os.path.join(src, "__MACOSX", "bad.eml"), "wb") as f:
+                f.write(b"corrupt")
+            with open(os.path.join(src, "._ghost.eml"), "wb") as f:
+                f.write(b"appledouble")
+
+            atts_dir = os.path.join(tmp, "附件")
+            manifest = os.path.join(tmp, "m.json")
+            res = run_cli([
+                "import-local", "--input", src, "--account", "苹果导出",
+                "--only-docs", "--skip-transaction-docs",
+                "--save-attachments", atts_dir, "--save-manifest", manifest,
+            ])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(os.listdir(atts_dir), ["User Manual.pdf"])
+            with open(manifest, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(data["count"], 1)
+            self.assertEqual(data["failed"], [])
 
 
 if __name__ == "__main__":

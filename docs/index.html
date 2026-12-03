@@ -544,7 +544,7 @@
         <span class="badge green">全程只读 · 零命令行</span>
       </div>
       <div class="topbar-actions">
-        <a href="https://github.com/anaisyli/client-email-collector" target="_blank" rel="noopener">client-email-collector v1.2.2</a>
+        <a href="https://github.com/anaisyli/client-email-collector" target="_blank" rel="noopener">client-email-collector v1.3.0</a>
         <span>·</span>
         <a href="https://github.com/anaisyli/prepare-seo-knowledge-materials" target="_blank" rel="noopener">prepare-seo-knowledge-materials</a>
       </div>
@@ -576,8 +576,8 @@
       <section class="card hero">
         <h1>邮箱 → 知识库：快速操作卡（v4 极简版）</h1>
         <p>
-          把原本的「外部邮箱大师 + 200 行打补丁指令」合并成了自研独立技能 <strong>client-email-collector</strong>。
-          新电脑 10 秒装好，自带各家邮箱识别、官方帮助页/客服查询、客户微信话术、零终端/弹窗输授权码、近 30 天自动预警、软件导出兜底和多邮箱合并。
+          把原本的「外部邮箱大师 + 200 行打补丁指令」合并成了自研独立技能 <strong>client-email-collector v1.3.0</strong>。
+          新电脑 10 秒装好，自带各家邮箱识别、官网核实过的导出替代方案、客户微信话术、零终端/弹窗输授权码、大邮箱自动分月切片、清单智能体检与 A/B/C 档单据过滤。
         </p>
         <div class="hero-meta">
           <span class="badge green">全程只读：绝不删信、不标已读</span>
@@ -676,15 +676,17 @@
         <h3 id="step2-2">2.2 连接客户邮箱（一个邮箱和多个邮箱用同一段话）</h3>
         <p>不用背各家菜单，也<strong>不需要自己开终端敲命令</strong>。把要接的邮箱列出来发给 AI：</p>
         <div class="prompt-box">
-          <div class="prompt-bar"><span>复制发送 · 识别服务商并准备连接</span><button class="copy-btn" type="button">复制</button></div>
+          <div class="prompt-bar"><span>复制发送 · 识别服务商并给出直连+导出双路线</span><button class="copy-btn" type="button">复制</button></div>
           <pre data-template="用 client-email-collector 连接这些客户邮箱，项目目录 D:\SEO-Runs\&lt;项目名&gt;：
 - &lt;邮箱代号&gt;：&lt;完整邮箱地址&gt;
-- &lt;代号2，如 外贸阿里，只有一个邮箱可删掉这行&gt;：&lt;完整邮箱地址&gt;"></pre>
+- &lt;代号2，如 外贸阿里，只有一个邮箱可删掉这行&gt;：&lt;完整邮箱地址&gt;
+
+请给每个邮箱同时说明两种获取方式：1. 授权码只读直连怎么开；2. 如果不方便给授权码或邮箱太大，用哪种官方支持的方式导出邮件、导出来是什么格式。"></pre>
         </div>
 
         <p>接下来按 AI 的回复做 3 步（3 分钟搞定）：</p>
         <ol>
-          <li><strong>认服务商 + 拿话术</strong>：AI 通过内置域名 + 公共 DNS / DoH 自动认出企业邮箱，给你发给客户或客户 IT 的微信话术、官网帮助链接（微软 365 / Outlook / Google Workspace 会直接给导出步骤）。</li>
+          <li><strong>认服务商 + 拿双路线话术</strong>：AI 通过内置域名 + 公共 DNS / DoH 自动认出企业邮箱，给你发给客户或客户 IT 的微信话术、官网帮助链接，以及<strong>官方真实可用的导出备选办法</strong>。</li>
           <li><strong>输入授权码（二选一，全程不敲命令）</strong>：
             <ul>
               <li><strong>最省事（默认）</strong>：拿到授权码后<strong>直接复制发给 AI</strong>，AI 会自动写入并立刻测连接（取完会自动清空本机文件，记得提醒客户去网页端把这条临时码删掉）。</li>
@@ -704,9 +706,24 @@
           </ul>
         </div>
 
-        <h3 id="step2-3">2.3 什么时候改走「软件导出兜底」？</h3>
-        <p>遇到以下 3 种情况，不要跟授权码死磕：<strong>① 微软（M365 / Outlook / Hotmail / Live）或 Google Workspace</strong>（官方已停用密码登录）；<strong>② 客户 IT 不放行 / 账号未绑手机卡住</strong>；<strong>③ 客户介意交出授权码</strong>。</p>
-        <p>直接让 AI 按指南引导客户从 Foxmail / Outlook / Thunderbird / Google Takeout 导出 <code>.eml</code> 或 <code>.mbox</code>，放进下面的目录，取料时 AI 会用 <code>import-local</code> 自动一并导入：</p>
+        <h3 id="step2-3">2.3 什么时候改走「软件导出兜底」？（官网核实速查）</h3>
+        <p>遇到以下情况，不要跟授权码死磕：<strong>① 微软（M365 / Outlook / Hotmail / Live）或 Google Workspace</strong>（官方已停用密码登录）；<strong>② 客户 IT 不放行 / 账号未绑手机卡住</strong>；<strong>③ 客户介意交出授权码</strong>；<strong>④ 超大历史邮箱在线拉取频繁触发服务端限频</strong>。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>邮箱</th><th>网页端能不能批量导</th><th>导出来是什么</th><th>官方支持的批量导出办法</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>阿里邮箱 / 钉钉企业邮</strong></td><td><strong>普通员工 ❌ 不能</strong>（只能单封下 <code>.eml</code>）</td><td><code>.eml</code> / <code>.mbox</code></td><td>付费开「邮件归档」可由管理员后台批量导 <code>.eml</code>；否则用 Foxmail / Mac 自带「邮件」IMAP 同步后批量导出</td></tr>
+              <tr><td><strong>腾讯 / 企业微信邮箱</strong></td><td><strong>❌ 不能</strong>（仅单封 <code>.eml</code>）</td><td><code>.eml</code></td><td>用<strong>企业微信电脑端</strong>（邮件里多选右键「导出邮件」或拖到桌面）或 Foxmail 导出</td></tr>
+              <tr><td><strong>网易企业邮 / 163</strong></td><td>⚠️ 仅按页勾选（最多 100 封/页）</td><td><code>.eml</code></td><td>整箱导出用网易邮箱大师 / Foxmail 同步后 <code>Ctrl+A</code> 批量导出</td></tr>
+              <tr><td><strong>飞书邮箱</strong></td><td>❌ 网页端不支持批量</td><td><code>.mbox</code></td><td>管理员后台开权限后，在<strong>飞书桌面端 V6.8+</strong>（<code>头像 → 设置 → 邮箱 → 邮件导出</code>）一键导 <code>.mbox</code></td></tr>
+              <tr><td><strong>Gmail / Google Workspace</strong></td><td>✅ Google Takeout 网页</td><td><code>.mbox</code></td><td>登录 <code>takeout.google.com</code> 按标签打包下载 <code>.mbox</code></td></tr>
+              <tr><td><strong>Microsoft 365 / Outlook</strong></td><td>❌ 无直导</td><td><code>.pst</code> / <code>.eml</code></td><td>Outlook 经典版导出 <code>.pst</code> 转 <code>.eml</code>，或 Thunderbird 弹窗登录同步后导出</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>把导出的 <code>.eml</code> 文件夹、<code>.mbox</code> 文件或 <strong>Mac 自带「邮件」导出的 <code>.mbox</code> 文件夹包</strong>放进下面的目录，取料时 AI 会用 <code>import-local</code> 自动一并导入：</p>
         <div class="prompt-box">
           <div class="prompt-bar"><span>导出文件放置目录（不要放进 原始资料 里面）</span><button class="copy-btn" type="button">复制</button></div>
           <pre data-template="D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;邮箱代号&gt;\"></pre>
@@ -736,67 +753,73 @@
           </table>
         </div>
 
-        <h4>第一段 · 一键列清单（秒出，不下载正文和附件）</h4>
+        <h4>第一段 · 一键列清单 + 智能体检（不下载正文和附件）</h4>
         <div class="prompt-box">
-          <div class="prompt-bar"><span>复制发送 · 3.1 列清单</span><button class="copy-btn" type="button">复制</button></div>
+          <div class="prompt-bar"><span>复制发送 · 3.1 列清单（大邮箱自动分月切片）</span><button class="copy-btn" type="button">复制</button></div>
           <pre data-template="用 client-email-collector 给 D:\SEO-Runs\&lt;项目名&gt; 取料：
 邮箱：全部（或指定代号：&lt;邮箱代号&gt;）
 范围：近 90 天          （或 2026-01-01 至 2026-06-30，或 不限）
 关键词：无              （只能填一个）
 文件夹：所有文件夹
-要什么：正文+附件
 最多：不限
 
-先列清单给我确认，保存成 取料清单-&lt;代号&gt;.md，不要下载附件、不要导出正文。"></pre>
+先只列清单，保存成 取料清单-&lt;代号&gt;.md，不要下载附件、不要导出正文；大范围请按月分片，不要修改脚本文件。
+清单跑完后请帮我做一次体检统计（多少纯正文、多少交易/财务单据、多少技术/产品文档），并给出推荐的过滤方案（A 档极简纯资料 / B 档标准去噪 / C 档全量原样），等我确认后再下载落盘。"></pre>
         </div>
 
-        <h4>第二段 · 确认后落盘并合并</h4>
-        <p>清单没问题，直接回复「<strong>确认，开始取料并合并</strong>」即可。如果要手动指定不同方案，切换下面标签页复制：</p>
+        <h4>第二段 · 确认过滤方案后落盘并合并</h4>
+        <p>看完体检结果后，直接回复「<strong>按 A 档取料并合并</strong>」（大邮箱/拉半年以上推荐）、「<strong>按 B 档取料并合并</strong>」（近 1~3 个月推荐）或「<strong>按 C 档全量取料并合并</strong>」。被跳过的附件文件名依然完整记在清单和 manifest 里，需要时可随时补拉。也可点下面标签页复制具体指令：</p>
 
         <div class="tabs" role="tablist">
-          <button type="button" class="tab-btn active" data-tab="tab-2a">2A 正文+附件（默认）</button>
-          <button type="button" class="tab-btn" data-tab="tab-2b">2B 只要正文</button>
-          <button type="button" class="tab-btn" data-tab="tab-2c">2C 只要附件</button>
+          <button type="button" class="tab-btn active" data-tab="tab-2a">A 档 · 极简纯资料（大邮箱推荐）</button>
+          <button type="button" class="tab-btn" data-tab="tab-2b">B 档 · 标准去噪（近3月推荐）</button>
+          <button type="button" class="tab-btn" data-tab="tab-2c">C 档 · 全量原样（小邮箱）</button>
         </div>
 
         <div class="tab-panel active" id="tab-2a">
           <div class="prompt-box">
-            <div class="prompt-bar"><span>复制发送 · 2A 正文+附件落盘并合并</span><button class="copy-btn" type="button">复制</button></div>
-            <pre data-template="确认，可以开始取料。按下面规矩执行：
-1. 在线邮箱：按代号逐个落到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\（正文 和 附件），
+            <div class="prompt-bar"><span>复制发送 · A 档极简纯资料（只要非单据文档附件，不存正文）</span><button class="copy-btn" type="button">复制</button></div>
+            <pre data-template="确认，按 A 档（极简纯资料）开始落盘并合并。按下面规矩执行：
+1. 在线邮箱：只取带真附件的邮件，加上 --has-attachment --only-docs --skip-transaction-docs，不传 --save-bodies；
+   附件落到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\附件，
    清单存成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;代号&gt;.json 和 D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;代号&gt;.md；
-2. 导出目录：若 D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;代号&gt;\ 下有文件，用 import-local 一并导入到对应代号目录；
-3. 合并清单：全部完成后用 merge-manifests 把所有 mail-manifest-*.json 合成一份
-   D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json（放在 原始资料 外面）。
+2. 导出目录：若 D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;代号&gt;\ 下有文件，用 import-local（同样加 --has-attachment --only-docs --skip-transaction-docs）导入；
+3. 合并清单：全部完成后用 merge-manifests 合成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json（放在 原始资料 外面）。
 
-完成后报告每个代号的退出码、邮件数、附件保存/过滤/去重数、有没有没取到的。
-任何一个退出码是 3 就不算完成，把原因和续跑命令告诉我。"></pre>
+完成后报告每个代号的退出码、邮件数、附件保存/过滤/去重数、有没有没取到的（退出码 3 不算完成）。"></pre>
           </div>
         </div>
 
         <div class="tab-panel" id="tab-2b">
           <div class="prompt-box">
-            <div class="prompt-bar"><span>复制发送 · 2B 只要正文</span><button class="copy-btn" type="button">复制</button></div>
-            <pre data-template="确认，这批「&lt;邮箱代号&gt;」只要正文：用 --save-bodies 导出到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;邮箱代号&gt;\正文
-（每封一个 .md，保留段落和表格行结构），加 --save-manifest D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;邮箱代号&gt;.json
-和 --save-list D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;邮箱代号&gt;.md。
-全部邮箱完成后用 merge-manifests 合成总 mail-manifest.json，报告退出码和实际文件数。"></pre>
+            <div class="prompt-bar"><span>复制发送 · B 档标准去噪（正文 + 非单据文档附件）</span><button class="copy-btn" type="button">复制</button></div>
+            <pre data-template="确认，按 B 档（标准去噪）开始落盘并合并：
+1. 在线邮箱：加上 --only-docs --skip-transaction-docs，同时传 --save-bodies D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\正文
+   和 --save-attachments D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\附件，
+   加 --save-manifest D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;代号&gt;.json 和 --save-list D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;代号&gt;.md；
+2. 导出目录：若有 D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;代号&gt;\，用 import-local 加 --only-docs --skip-transaction-docs 一并导入；
+3. 合并清单：全部完成后用 merge-manifests 合成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json。
+
+完成后报告退出码、保存/跳过/去重统计及未完成项。"></pre>
           </div>
         </div>
 
         <div class="tab-panel" id="tab-2c">
           <div class="prompt-box">
-            <div class="prompt-bar"><span>复制发送 · 2C 只要附件</span><button class="copy-btn" type="button">复制</button></div>
-            <pre data-template="确认，这批「&lt;邮箱代号&gt;」只要附件：用 --save-attachments 下载到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;邮箱代号&gt;\附件，
-加 --save-manifest D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;邮箱代号&gt;.json
-和 --save-list D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;邮箱代号&gt;.md。
-全部邮箱完成后用 merge-manifests 合成总 mail-manifest.json，报告退出码和跳过情况。"></pre>
+            <div class="prompt-bar"><span>复制发送 · C 档全量原样（正文 + 全部附件不跳过单据）</span><button class="copy-btn" type="button">复制</button></div>
+            <pre data-template="确认，按 C 档（全量原样）开始落盘并合并：
+1. 在线邮箱：按代号逐个落到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\（正文 和 附件），
+   清单存成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;代号&gt;.json 和 D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;代号&gt;.md；
+2. 导出目录：若 D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;代号&gt;\ 下有文件，用 import-local 一并导入；
+3. 合并清单：全部完成后用 merge-manifests 合成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json。
+
+完成后报告每个代号的退出码、邮件数、附件保存/过滤/去重数、有没有没取到的（退出码 3 不算完成）。"></pre>
           </div>
         </div>
 
         <div class="callout info">
           <strong>取料规则速记：</strong>
-          中文关键词和中文发件人一律本地匹配；跨文件夹同一封信（按 Message-ID）只取一次；小于 15KB 的内嵌小图自动过滤、签名图自动去重、业务截图进 <code>附件\内嵌图\</code>；超 50MB 附件默认跳过（需要时加 <code>--max-mb 200</code>）；<code>02_初筛包</code>、<code>导出邮件</code>、<code>mail-manifest*.json</code>、<code>取料清单*.md</code> 都放在 <code>原始资料</code> 外面。
+          v1.3.0 大邮箱默认 60 秒超时、只拉 4 个核心头字段、超过 30 天自动按月分片、连续 5 批断连自动熔断止损；跨文件夹同一封信只取一次、不同邮件里的相同附件按内容 sha256 只存一份；超 50MB 附件默认跳过（需全取加 <code>--max-mb 200</code>）；<code>02_初筛包</code>、<code>导出邮件</code>、<code>mail-manifest*.json</code>、<code>取料清单*.md</code> 都放在 <code>原始资料</code> 外面。
         </div>
 
         <h3 id="step3-1b">3.1b 邮箱以外的资料（电脑本地 + WhatsApp）</h3>

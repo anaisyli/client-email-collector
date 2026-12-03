@@ -42,7 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import urllib.parse
 import urllib.request
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 
 
 def _tolerant_stdio() -> None:
@@ -75,6 +75,82 @@ _WIN_RESERVED = (
 _BAD_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _DOMAIN_RE = re.compile(r"^[A-Za-z0-9.-]+$")
 _CID_RE = re.compile(r"cid:([^\"'\s<>)]+)", re.I)
+
+HEADER_FETCH_ITEMS = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT MESSAGE-ID)])"
+
+DOC_EXTS = {
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".csv", ".rtf", ".odt", ".ods", ".odp",
+}
+
+TRANSACTION_FILENAME_RE = re.compile(
+    r"(?:^|[\s_\-\.(（\[])(?:pi|spi|po|awb|bl|proforma)(?:[\s_\-\.\d)）\]]|$)"
+    r"|(?:invoice|payment|remittance|swift|receipt|quotation|quote[\s_\-]?(?:sheet|list|request)?"
+    r"|price[\s_\-]?list|packing[\s_\-]?list|purchase[\s_\-]?order|sales[\s_\-]?contract"
+    r"|proforma[\s_\-]?invoice|airway[\s_\-]?bill|bill[\s_\-]?of[\s_\-]?lading|waybill"
+    r"|customs[\s_\-]?declaration|debit[\s_\-]?note|credit[\s_\-]?note|bank[\s_\-]?slip|wire[\s_\-]?transfer)"
+    r"|(?:发票|形式发票|报价单|价格表|采购单|采购订单|订单确认|合同|水单|付款凭证|银行回执|回单"
+    r"|装箱单|提单|运单|空运单|报关单|报关委托|安检申报|物流保函|对账单)",
+    re.I,
+)
+
+AUTO_NOTICE_RE = re.compile(
+    r"(?:no-?reply|donotreply|mailer-daemon|postmaster|notifications?@|notify@|alert@|security@"
+    r"|验证码|一次性验证码|安全提醒|eSecure|待批准列表|Delivery Status Notification"
+    r"|Undeliverable|Automatic reply|自动回复|退信)",
+    re.I,
+)
+
+TECH_DOC_HINT_RE = re.compile(
+    r"(?:datasheet|data[\s_\-]?sheet|spec(?:ification)?|manual|guide|catalog(?:ue)?|brochure"
+    r"|overview|calibration|test[\s_\-]?report|coc|certificate|declaration|rohs|iso"
+    r"|drawing|outline|\bvs\b|comparison|手册|规格|目录|画册|认证|证书|报告|图纸|选型|参数)",
+    re.I,
+)
+
+
+def parse_ext_list(raw: Optional[str]) -> Optional[set]:
+    if not raw:
+        return None
+    exts = set()
+    for part in re.split(r"[,，\s]+", raw.strip()):
+        part = part.strip().lower()
+        if not part:
+            continue
+        if not part.startswith("."):
+            part = "." + part
+        exts.add(part)
+    return exts or None
+
+
+def parse_keyword_list(raw: Optional[str]) -> List[str]:
+    if not raw:
+        return []
+    return [p.strip().lower() for p in re.split(r"[,，]+", raw) if p.strip()]
+
+
+def classify_attachment_skip(
+    filename: str,
+    kind: str,
+    *,
+    allowed_exts: Optional[set] = None,
+    skip_transaction_docs: bool = False,
+    exclude_keywords: Optional[List[str]] = None,
+) -> Optional[str]:
+    """判断普通附件是否按扩展名或文件名黑名单跳过；内嵌图交给 inline 逻辑。"""
+    if kind != "attachment":
+        return None
+    if allowed_exts is not None:
+        ext = os.path.splitext(filename or "")[1].lower()
+        if ext not in allowed_exts:
+            return "non_doc_ext" if allowed_exts == DOC_EXTS else "ext_filtered"
+    if skip_transaction_docs and TRANSACTION_FILENAME_RE.search(filename or ""):
+        return "transaction_doc"
+    if exclude_keywords:
+        low = (filename or "").lower()
+        if any(kw in low for kw in exclude_keywords):
+            return "filename_excluded"
+    return None
 
 BUILTIN_IMAP = {
     "qq.com": ("QQ 邮箱", "imap.qq.com", 993, "卡片 1 · QQ 邮箱", "auth_code", False),
@@ -531,9 +607,11 @@ def needs_id_command(acc: Dict[str, Any], capabilities: Tuple[str, ...]) -> bool
 # ============================================================
 class ReadonlySearchClient:
     CACHE_MAX_BYTES = 300 * 1024 * 1024
-    SOCKET_TIMEOUT = 120
+    SOCKET_TIMEOUT = 60
     RETRIES = 3
-    RETRY_DELAY = 2
+    RETRY_DELAY = 5
+    MAX_CONSECUTIVE_FAILS = 5
+    DEFAULT_BATCH_SIZE = 20
 
     def __init__(self, account: Dict[str, Any]):
         self.account = account
@@ -544,13 +622,18 @@ class ReadonlySearchClient:
         self.folder_flags: Dict[str, str] = {}
         self.failed: List[Tuple[Optional[str], str]] = []
         self.truncated: List[Dict[str, Any]] = []
+        self.rate_limited = False
+        self._consecutive_fails = 0
 
     def connect_imap(self) -> None:
         host = self.account.get("imap_host")
         port = int(self.account.get("imap_port") or 993)
         if not host:
             raise ValueError("账号 %s 未配置 imap_host" % self.account.get("name"))
-        self.imap = imaplib.IMAP4_SSL(host, port)
+        try:
+            self.imap = imaplib.IMAP4_SSL(host, port, timeout=self.SOCKET_TIMEOUT)
+        except TypeError:
+            self.imap = imaplib.IMAP4_SSL(host, port)
         sock = getattr(self.imap, "sock", None)
         if sock is not None:
             sock.settimeout(self.SOCKET_TIMEOUT)
@@ -619,8 +702,10 @@ class ReadonlySearchClient:
                 return None
             if attempt + 1 == self.RETRIES:
                 break
-            sys.stderr.write("⚠️ 连接中断，第 %d 次重试…\n" % (attempt + 1))
-            time.sleep(self.RETRY_DELAY * (attempt + 1))
+            wait = 0 if self.RETRY_DELAY == 0 else self.RETRY_DELAY * (3 ** attempt)
+            sys.stderr.write("⚠️ 连接中断，%d 秒后第 %d 次重试…\n" % (wait, attempt + 1))
+            if wait > 0:
+                time.sleep(wait)
             try:
                 self._reconnect()
             except Exception as e:
@@ -652,20 +737,41 @@ class ReadonlySearchClient:
             out.append((raw, decode_imap_utf7(raw)))
         return out
 
-    def fetch_structures(self, uids: List[str], chunk: int = 40) -> Dict[str, Any]:
+    def fetch_structures(self, uids: List[str], chunk: Optional[int] = None) -> Dict[str, Any]:
         """只取 BODYSTRUCTURE（附件名/大小/类型），不下载正文和附件内容。"""
+        chunk = chunk or self.DEFAULT_BATCH_SIZE
         out: Dict[str, Any] = {}
-        for i in range(0, len(uids), chunk):
+        total = len(uids)
+        folder_name = decode_imap_utf7(self._current or "")
+        for i in range(0, total, chunk):
             batch = [str(u) for u in uids[i:i + chunk]]
             data = self._fetch_batch(batch, "(UID BODYSTRUCTURE)")
             if data is not None:
+                self._consecutive_fails = 0
                 for resp in parse_fetch_responses(data):
                     uid = resp.get("UID")
                     if uid and resp.get("BODYSTRUCTURE") is not None:
                         out[str(uid)] = resp["BODYSTRUCTURE"]
-            for uid in batch:
-                if uid not in out:
+                for uid in batch:
+                    if uid not in out:
+                        self.failed.append((self._current, uid))
+            else:
+                self._consecutive_fails += 1
+                for uid in batch:
                     self.failed.append((self._current, uid))
+                if self._consecutive_fails >= self.MAX_CONSECUTIVE_FAILS:
+                    self.rate_limited = True
+                    rem = uids[i + chunk:]
+                    for uid in rem:
+                        self.failed.append((self._current, str(uid)))
+                    sys.stderr.write(
+                        "⚠️ [%s] 连续 %d 批读取附件结构失败，疑似触发服务端限频，已暂停剩余 %d 封（请冷却 5~10 分钟后再试或缩小时间范围）。\n"
+                        % (folder_name, self._consecutive_fails, len(rem))
+                    )
+                    break
+            done = min(i + chunk, total)
+            if total > chunk and (done == total or (i // chunk) % 2 == 0):
+                sys.stderr.write("  · [%s] 读取附件结构 %d/%d…\n" % (folder_name, done, total))
         return out
 
     def try_search(self, crit: List[Any]) -> Tuple[bool, List[bytes]]:
@@ -683,14 +789,18 @@ class ReadonlySearchClient:
                 return True, (data[0] or b"").split()
         return False, []
 
-    def fetch_many(self, uids: List[Any], items: str = "(UID FLAGS BODY.PEEK[HEADER])",
-                   chunk: int = 40) -> Dict[str, Dict[str, Any]]:
+    def fetch_many(self, uids: List[Any], items: str = HEADER_FETCH_ITEMS,
+                   chunk: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
+        chunk = chunk or self.DEFAULT_BATCH_SIZE
         out: Dict[str, Dict[str, Any]] = {}
         str_uids = [u.decode() if isinstance(u, bytes) else str(u) for u in uids]
-        for i in range(0, len(str_uids), chunk):
+        total = len(str_uids)
+        folder_name = decode_imap_utf7(self._current or "")
+        for i in range(0, total, chunk):
             batch = str_uids[i:i + chunk]
             data = self._fetch_batch(batch, items)
             if data is not None:
+                self._consecutive_fails = 0
                 for pos, item in enumerate(data):
                     if not isinstance(item, tuple):
                         continue
@@ -708,9 +818,26 @@ class ReadonlySearchClient:
                         "flags": m.group(1).decode(errors="ignore") if m else "",
                         "body": body,
                     }
-            for uid in batch:
-                if uid not in out:
+                for uid in batch:
+                    if uid not in out:
+                        self.failed.append((self._current, uid))
+            else:
+                self._consecutive_fails += 1
+                for uid in batch:
                     self.failed.append((self._current, uid))
+                if self._consecutive_fails >= self.MAX_CONSECUTIVE_FAILS:
+                    self.rate_limited = True
+                    rem = str_uids[i + chunk:]
+                    for uid in rem:
+                        self.failed.append((self._current, uid))
+                    sys.stderr.write(
+                        "⚠️ [%s] 连续 %d 批请求失败，疑似触发服务端限频，已暂停剩余 %d 封（请冷却 5~10 分钟后再试或缩小时间范围）。\n"
+                        % (folder_name, self._consecutive_fails, len(rem))
+                    )
+                    break
+            done = min(i + chunk, total)
+            if total > chunk and (done == total or (i // chunk) % 2 == 0):
+                sys.stderr.write("  · [%s] 拉取邮件头 %d/%d…\n" % (folder_name, done, total))
         return out
 
     def fetch_full(self, uid: Any, cache: bool = False) -> Optional[bytes]:
@@ -1034,16 +1161,22 @@ def extract_body(msg) -> Tuple[str, str]:
 
 
 class AttachmentSaver:
-    """按内容 sha256 去重、过滤小内嵌图，并统计节省空间。"""
+    """按内容 sha256 去重、过滤小内嵌图与非目标附件，并统计节省空间。"""
 
     def __init__(self, base_dir: Optional[str], max_mb: float = 50.0,
                  inline_mode: str = "filter", min_inline_kb: float = 15.0,
-                 seen_hashes: Optional[Dict[str, str]] = None):
+                 seen_hashes: Optional[Dict[str, str]] = None,
+                 allowed_exts: Optional[set] = None,
+                 skip_transaction_docs: bool = False,
+                 exclude_keywords: Optional[List[str]] = None):
         self.base_dir = base_dir
         self.max_bytes = int(max_mb * 1048576)
         self.inline_mode = inline_mode
         self.min_inline_bytes = int(min_inline_kb * 1024)
         self.seen_hashes: Dict[str, str] = dict(seen_hashes or {})
+        self.allowed_exts = allowed_exts
+        self.skip_transaction_docs = skip_transaction_docs
+        self.exclude_keywords = exclude_keywords or []
         self.stats = {
             "saved_count": 0,
             "filtered_count": 0,
@@ -1074,6 +1207,18 @@ class AttachmentSaver:
                     self.stats["filtered_count"] += 1
                     self.stats["saved_bytes_eliminated"] += size
                     continue
+
+            skip_reason = classify_attachment_skip(
+                att["filename"], kind,
+                allowed_exts=self.allowed_exts,
+                skip_transaction_docs=self.skip_transaction_docs,
+                exclude_keywords=self.exclude_keywords,
+            )
+            if skip_reason:
+                att["skipped"] = skip_reason
+                self.stats["filtered_count"] += 1
+                self.stats["saved_bytes_eliminated"] += size
+                continue
 
             if not self.base_dir:
                 continue
@@ -1146,18 +1291,25 @@ def quote_imap_arg(s: str) -> bytes:
     return b'"' + b + b'"'
 
 
-def build_criteria(a) -> Optional[List[Any]]:
+def build_criteria(a, *, since_override: Optional[datetime] = None,
+                   before_override: Optional[datetime] = None) -> Optional[List[Any]]:
     parts: List[Any] = []
     if a.unread:
         parts.append("UNSEEN")
     if a.sender:
         parts += ["FROM", quote_imap_arg(a.sender)]
-    if a.days:
-        parts += ["SINCE", imap_date(datetime.now() - timedelta(days=a.days))]
-    if a.since:
-        parts += ["SINCE", imap_date(datetime.strptime(a.since, "%Y-%m-%d"))]
-    if a.before:
-        parts += ["BEFORE", imap_date(datetime.strptime(a.before, "%Y-%m-%d"))]
+    if since_override is not None or before_override is not None:
+        if since_override is not None:
+            parts += ["SINCE", imap_date(since_override)]
+        if before_override is not None:
+            parts += ["BEFORE", imap_date(before_override)]
+    else:
+        if a.days:
+            parts += ["SINCE", imap_date(datetime.now() - timedelta(days=a.days))]
+        if a.since:
+            parts += ["SINCE", imap_date(datetime.strptime(a.since, "%Y-%m-%d"))]
+        if a.before:
+            parts += ["BEFORE", imap_date(datetime.strptime(a.before, "%Y-%m-%d"))]
     if a.keyword:
         kw = quote_imap_arg(a.keyword)
         if a.where == "subject":
@@ -1167,6 +1319,19 @@ def build_criteria(a) -> Optional[List[Any]]:
         else:
             parts += ["OR", "SUBJECT", kw, "BODY", kw]
     return parts or None
+
+
+def iter_date_chunks(start_dt: datetime, end_dt: datetime, chunk_days: int) -> List[Tuple[datetime, datetime]]:
+    """把大时间范围按 chunk_days 切成连续区间，按最新窗口优先排序。"""
+    chunks: List[Tuple[datetime, datetime]] = []
+    cur = start_dt
+    step = timedelta(days=chunk_days)
+    while cur < end_dt:
+        nxt = min(cur + step, end_dt)
+        chunks.append((cur, nxt))
+        cur = nxt
+    chunks.reverse()
+    return chunks
 
 
 def header_message_id(msg) -> str:
@@ -1197,9 +1362,10 @@ def local_scan(client: ReadonlySearchClient, a) -> List[Dict[str, Any]]:
         )
         client.truncated.append({"folder": name, "total": len(uids), "scanned": a.scan_limit})
         uids = uids[-a.scan_limit:]
+    chunk = getattr(a, "batch_size", None) or client.DEFAULT_BATCH_SIZE
     rows: List[Dict[str, Any]] = []
-    for i in range(0, len(uids), 40):
-        got = client.fetch_many(uids[i:i + 40])
+    for i in range(0, len(uids), chunk):
+        got = client.fetch_many(uids[i:i + chunk], chunk=chunk)
         for uid, item in got.items():
             msg = message_from_bytes(item["body"])
             date_disp, ts = parse_date(decode_str(msg.get("Date", "")))
@@ -1226,6 +1392,14 @@ def local_scan(client: ReadonlySearchClient, a) -> List[Dict[str, Any]]:
                 if not hit:
                     continue
             rows.append(base)
+        if client.rate_limited:
+            rem = uids[i + chunk:]
+            for u in rem:
+                u_str = u.decode() if isinstance(u, bytes) else str(u)
+                self_failed_pair = (a._folder, u_str)
+                if self_failed_pair not in client.failed:
+                    client.failed.append(self_failed_pair)
+            break
     return rows
 
 
@@ -1244,10 +1418,39 @@ def server_scan(client: ReadonlySearchClient, a) -> Optional[List[Dict[str, Any]
     crit = build_criteria(a)
     if not crit:
         return None
-    ok, uids = client.try_search(crit)
-    if not ok:
-        return None
-    got = client.fetch_many(uids)
+    chunk_days = getattr(a, "chunk_days", 30) or 0
+    batch_size = getattr(a, "batch_size", None) or client.DEFAULT_BATCH_SIZE
+    uids: List[bytes] = []
+    did_chunk = False
+    if chunk_days > 0 and (a.days or a.since):
+        if a.since:
+            start_dt = datetime.strptime(a.since, "%Y-%m-%d")
+        else:
+            start_dt = (datetime.now() - timedelta(days=a.days)).replace(hour=0, minute=0, second=0, microsecond=0)
+        if a.before:
+            end_dt = datetime.strptime(a.before, "%Y-%m-%d")
+        else:
+            end_dt = (datetime.now() + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        if (end_dt - start_dt).days > chunk_days:
+            did_chunk = True
+            seen_u = set()
+            folder_name = decode_imap_utf7(a._folder)
+            for c_start, c_end in iter_date_chunks(start_dt, end_dt, chunk_days):
+                c_crit = build_criteria(a, since_override=c_start, before_override=c_end)
+                ok, c_uids = client.try_search(c_crit or [])
+                if not ok:
+                    return None
+                sys.stderr.write("  · [%s] 分片 %s ~ %s → 命中 %d 封\n" % (
+                    folder_name, c_start.strftime("%Y-%m-%d"), c_end.strftime("%Y-%m-%d"), len(c_uids)))
+                for u in c_uids:
+                    if u not in seen_u:
+                        seen_u.add(u)
+                        uids.append(u)
+    if not did_chunk:
+        ok, uids = client.try_search(crit)
+        if not ok:
+            return None
+    got = client.fetch_many(uids, chunk=batch_size)
     rows: List[Dict[str, Any]] = []
     for uid, item in got.items():
         msg = message_from_bytes(item["body"])
@@ -1715,6 +1918,142 @@ def dedupe_by_message_id(rows: List[Dict[str, Any]], folder_flags: Dict[str, str
     return out, dup
 
 
+def analyze_list_health(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """对清单做轻量体检：统计垃圾/单据/技术文档占比，并给出 A/B/C 档推荐。"""
+    total_emails = len(results)
+    by_folder: Dict[str, int] = {}
+    emails_with_doc = 0
+    suspected_auto = 0
+    total_atts = 0
+    inline_atts = 0
+    doc_atts = 0
+    suspected_tx_docs = 0
+    high_conf_tech = 0
+    sample_tx: List[str] = []
+    sample_useful: List[str] = []
+    seen_tx = set()
+    seen_useful = set()
+
+    for r in results:
+        fld = r.get("folder") or "未知"
+        by_folder[fld] = by_folder.get(fld, 0) + 1
+        sender_subj = "%s %s" % (r.get("sender") or "", r.get("subject") or "")
+        if AUTO_NOTICE_RE.search(sender_subj):
+            suspected_auto += 1
+        has_doc = False
+        for att in r.get("attachments") or []:
+            kind = att.get("kind") or "attachment"
+            if kind == "inline":
+                inline_atts += 1
+                continue
+            total_atts += 1
+            fname = att.get("filename") or ""
+            ext = os.path.splitext(fname)[1].lower()
+            if ext in DOC_EXTS:
+                doc_atts += 1
+                has_doc = True
+                if TRANSACTION_FILENAME_RE.search(fname):
+                    suspected_tx_docs += 1
+                    if fname not in seen_tx and len(sample_tx) < 5:
+                        seen_tx.add(fname)
+                        sample_tx.append(fname)
+                else:
+                    if TECH_DOC_HINT_RE.search(fname):
+                        high_conf_tech += 1
+                    if fname not in seen_useful and len(sample_useful) < 5:
+                        seen_useful.add(fname)
+                        sample_useful.append(fname)
+        if has_doc:
+            emails_with_doc += 1
+
+    emails_without_doc = total_emails - emails_with_doc
+    non_doc_atts = total_atts - doc_atts
+    likely_useful_docs = doc_atts - suspected_tx_docs
+    sorted_folders = dict(sorted(by_folder.items(), key=lambda kv: (-kv[1], kv[0])))
+
+    if total_emails >= 300 and (
+        emails_without_doc >= total_emails * 0.6
+        or suspected_tx_docs >= 10
+        or non_doc_atts >= 50
+    ):
+        tier = "A"
+        label = "A 档（极简纯资料）"
+        reason = (
+            "命中 %d 封邮件中约 %d 封（%.0f%%）没有文档附件，且识别到 %d 个疑似单据/%d 个非文档杂项；"
+            "强烈建议只下载非单据文档附件，不存正文。"
+            % (total_emails, emails_without_doc,
+               (emails_without_doc * 100.0 / total_emails) if total_emails else 0.0,
+               suspected_tx_docs, non_doc_atts)
+        )
+    elif suspected_tx_docs >= 5 or non_doc_atts >= 20 or suspected_auto >= 15:
+        tier = "B"
+        label = "B 档（标准去噪）"
+        reason = (
+            "识别到 %d 个疑似财务/订单/物流单据、%d 个非文档附件及 %d 封疑似系统通知；"
+            "建议保留正文与文档附件，同时自动跳过单据和图片杂项。"
+            % (suspected_tx_docs, non_doc_atts, suspected_auto)
+        )
+    else:
+        tier = "C"
+        label = "C 档（全量原样）"
+        reason = "邮件总量较小（%d 封）且单据/杂项占比不高，可直接全量落盘以免遗漏。" % total_emails
+
+    return {
+        "total_emails": total_emails,
+        "by_folder": sorted_folders,
+        "emails_with_doc_attachment": emails_with_doc,
+        "emails_without_doc_attachment": emails_without_doc,
+        "suspected_auto_notifications": suspected_auto,
+        "total_attachments": total_atts,
+        "inline_attachments": inline_atts,
+        "doc_attachments": doc_atts,
+        "non_doc_attachments": non_doc_atts,
+        "suspected_transaction_docs": suspected_tx_docs,
+        "likely_useful_docs": likely_useful_docs,
+        "high_confidence_tech_docs": high_conf_tech,
+        "sample_transaction_docs": sample_tx,
+        "sample_useful_docs": sample_useful,
+        "recommended_tier": tier,
+        "recommendation_label": label,
+        "recommendation_reason": reason,
+    }
+
+
+def format_health_check_lines(health: Dict[str, Any]) -> List[str]:
+    tier = health.get("recommended_tier", "C")
+    folders_str = "，".join("%s(%d)" % (k, v) for k, v in list((health.get("by_folder") or {}).items())[:6]) or "无"
+    lines = [
+        "## 清单智能体检与过滤建议",
+        "",
+        "- 文件夹分布：%s" % folders_str,
+        "- 邮件构成：共 **%d** 封，其中带文档附件 **%d** 封、无文档附件（纯正文/小图）**%d** 封、疑似自动通知 **%d** 封"
+        % (health["total_emails"], health["emails_with_doc_attachment"],
+           health["emails_without_doc_attachment"], health["suspected_auto_notifications"]),
+        "- 附件构成：共 **%d** 个真附件 + %d 个内嵌图；其中文档类（PDF/Office）**%d** 个，非文档类 **%d** 个"
+        % (health["total_attachments"], health["inline_attachments"],
+           health["doc_attachments"], health["non_doc_attachments"]),
+        "- 文档细看：疑似财务/订单/物流单据 **%d** 个；其余待取技术/产品/业务文档 **%d** 个（高确定性技术关键词 %d 个）"
+        % (health["suspected_transaction_docs"], health["likely_useful_docs"], health["high_confidence_tech_docs"]),
+    ]
+    if health.get("sample_useful_docs"):
+        lines.append("- 保留样例：%s" % "；".join(health["sample_useful_docs"]))
+    if health.get("sample_transaction_docs"):
+        lines.append("- 疑似单据样例：%s" % "；".join(health["sample_transaction_docs"]))
+    lines += [
+        "",
+        "- **推荐方案：%s** —— %s" % (health["recommendation_label"], health["recommendation_reason"]),
+        "  - %s**A 档（极简纯资料，只要非单据文档附件，不存正文）**：`--has-attachment --only-docs --skip-transaction-docs`"
+        % ("👉 [推荐] " if tier == "A" else ""),
+        "  - %s**B 档（标准去噪，保留正文 + 仅下非单据文档附件）**：`--only-docs --skip-transaction-docs`"
+        % ("👉 [推荐] " if tier == "B" else ""),
+        "  - %s**C 档（全量原样，不做后缀与单据过滤）**：不额外加过滤参数"
+        % ("👉 [推荐] " if tier == "C" else ""),
+        "- 说明：即使选 A 档或 B 档，被跳过的附件文件名仍会完整记在清单和 manifest 里，事后需要可随时补拉。",
+        "",
+    ]
+    return lines
+
+
 def write_list_md(path: str, results: List[Dict[str, Any]], summary: Dict[str, Any]) -> None:
     """取料清单：每封一行，附件名用「；」分隔；落盘模式下附带实际保存的文件名。"""
     lines = [
@@ -1725,6 +2064,11 @@ def write_list_md(path: str, results: List[Dict[str, Any]], summary: Dict[str, A
         "- 命中：%d 封；没取到：%d 封；截断文件夹：%d 个"
         % (summary.get("count", 0), len(summary.get("failed") or []), len(summary.get("truncated") or [])),
         "",
+    ]
+    health = summary.get("health_check")
+    if health:
+        lines.extend(format_health_check_lines(health))
+    lines += [
         "| 日期 | 文件夹 | 发件人 | 主题 | 附件 |",
         "|---|---|---|---|---|",
     ]
@@ -1742,6 +2086,8 @@ def write_list_md(path: str, results: List[Dict[str, Any]], summary: Dict[str, A
                 label += " → " + t["saved_name"]
             if t.get("kind") == "inline":
                 label = "[内嵌] " + label
+            if t.get("skipped"):
+                label += " [已跳过:%s]" % t["skipped"]
             names.append(label)
         lines.append("| %s | %s | %s | %s | %s |" % (
             cell(r.get("date")), cell(r.get("folder")), cell(r.get("sender")),
@@ -1782,12 +2128,21 @@ def cmd_search(a) -> None:
     if a.resume and partial_path:
         resumed, seen_hashes = load_partial(partial_path)
 
+    allowed_exts = parse_ext_list(getattr(a, "ext", None)) or (DOC_EXTS if getattr(a, "only_docs", False) else None)
+    skip_tx = bool(getattr(a, "skip_transaction_docs", False))
+    exclude_kws = parse_keyword_list(getattr(a, "exclude_filename", None))
+    inline_mode = getattr(a, "inline_images", None) or ("skip" if getattr(a, "only_docs", False) else "filter")
+    batch_size = getattr(a, "batch_size", None) or client.DEFAULT_BATCH_SIZE
+
     saver = AttachmentSaver(
         a.save_attachments,
         max_mb=a.max_mb,
-        inline_mode=a.inline_images,
+        inline_mode=inline_mode,
         min_inline_kb=a.min_inline_kb,
         seen_hashes=seen_hashes,
+        allowed_exts=allowed_exts,
+        skip_transaction_docs=skip_tx,
+        exclude_keywords=exclude_kws,
     )
 
     try:
@@ -1814,26 +2169,34 @@ def cmd_search(a) -> None:
         examined = 0
         current_folder: Optional[str] = None
 
+        want_filter = bool(a.has_attachment or allowed_exts is not None or skip_tx or exclude_kws)
+        use_pre_struct = bool(a.list_attachments or (not a.save_bodies and a.save_attachments and want_filter))
         structures: Dict[Tuple[str, str], Any] = {}
-        if a.list_attachments:
+        if use_pre_struct:
             by_folder: Dict[str, List[str]] = {}
             for r in all_rows[:budget]:
+                readable_folder = decode_imap_utf7(r["folder"])
+                if not a.list_attachments and (readable_folder, str(r["uid"])) in resumed:
+                    continue
                 by_folder.setdefault(r["folder"], []).append(str(r["uid"]))
             for folder, uids in by_folder.items():
                 try:
                     client._select(folder, readonly=True)
                     current_folder = folder
                 except Exception as e:
-                    sys.stderr.write("⚠️ 列清单时打不开文件夹「%s」：%s\n" % (decode_imap_utf7(folder), e))
+                    sys.stderr.write("⚠️ 读取附件结构时打不开文件夹「%s」：%s\n" % (decode_imap_utf7(folder), e))
                     client.failed.extend((folder, u) for u in uids)
                     continue
-                for uid, node in client.fetch_structures(uids).items():
+                for uid, node in client.fetch_structures(uids, chunk=batch_size).items():
                     structures[(folder, uid)] = node
 
+        total_candidates = min(len(all_rows), budget)
         for r in all_rows:
             if len(results) >= limit or examined >= budget:
                 break
             examined += 1
+            if total_candidates > 50 and (examined == 1 or examined % 50 == 0 or examined == total_candidates):
+                sys.stderr.write("  · 处理进度 %d/%d 封（已入清单 %d 封）…\n" % (examined, total_candidates, len(results)))
             readable_folder = decode_imap_utf7(r["folder"])
             key = (readable_folder, str(r["uid"]))
 
@@ -1844,6 +2207,13 @@ def cmd_search(a) -> None:
                 atts = structure_to_attachments(node)
                 if a.has_attachment and not any(t["kind"] == "attachment" for t in atts):
                     continue
+                for t in atts:
+                    t["skipped"] = classify_attachment_skip(
+                        t["filename"], t["kind"],
+                        allowed_exts=allowed_exts,
+                        skip_transaction_docs=skip_tx,
+                        exclude_keywords=exclude_kws,
+                    )
                 r["attachments"] = atts
                 results.append(result_record(r, acc["name"]))
                 picked.append(r)
@@ -1852,6 +2222,38 @@ def cmd_search(a) -> None:
             if key in resumed:
                 results.append(resumed.pop(key))
                 continue
+
+            if not a.save_bodies and a.save_attachments and want_filter and (r["folder"], str(r["uid"])) in structures:
+                atts_meta = structure_to_attachments(structures[(r["folder"], str(r["uid"]))])
+                if a.has_attachment and not any(t["kind"] == "attachment" for t in atts_meta):
+                    continue
+                needs_download = False
+                for t in atts_meta:
+                    if t["kind"] == "attachment":
+                        if classify_attachment_skip(
+                            t["filename"], "attachment",
+                            allowed_exts=allowed_exts,
+                            skip_transaction_docs=skip_tx,
+                            exclude_keywords=exclude_kws,
+                        ) is None:
+                            needs_download = True
+                            break
+                    elif t["kind"] == "inline":
+                        if inline_mode == "keep" or (
+                            inline_mode == "filter" and t["bytes"] >= int(a.min_inline_kb * 1024 * 0.5)
+                        ):
+                            needs_download = True
+                            break
+                if not needs_download:
+                    saver.process(atts_meta)
+                    r["attachments"] = atts_meta
+                    rec = result_record(r, acc["name"])
+                    results.append(rec)
+                    picked.append(r)
+                    if partial_path:
+                        append_partial(partial_path, {"_type": "mail", "record": rec})
+                    continue
+
             try:
                 if r["folder"] != current_folder:
                     client._select(r["folder"], readonly=True)
@@ -1902,6 +2304,7 @@ def cmd_search(a) -> None:
             {"folder": decode_imap_utf7(f or ""), "uid": str(u)}
             for f, u in sorted(set(client.failed), key=str)
         ]
+        health = analyze_list_health(results)
         summary = {
             "tool_version": VERSION,
             "account": acc["name"],
@@ -1917,6 +2320,10 @@ def cmd_search(a) -> None:
                 "unread": a.unread,
                 "all": a.all,
                 "folders": [decode_imap_utf7(f) for f in folders],
+                "only_docs": bool(getattr(a, "only_docs", False)),
+                "ext": getattr(a, "ext", None),
+                "skip_transaction_docs": skip_tx,
+                "exclude_filename": getattr(a, "exclude_filename", None),
             },
             "mode": "list" if a.list_attachments else "fetch",
             "count": len(results),
@@ -1924,6 +2331,7 @@ def cmd_search(a) -> None:
             "failed": failed,
             "truncated": client.truncated,
             "attachment_summary": saver.stats,
+            "health_check": health,
             "results": results,
         }
         if a.save_list:
@@ -1936,6 +2344,8 @@ def cmd_search(a) -> None:
             print(json.dumps(summary, ensure_ascii=False, indent=2))
         else:
             report_text(picked, a)
+            if a.list_attachments:
+                print("\n" + "\n".join(format_health_check_lines(health)))
     finally:
         client.close()
 
@@ -1948,7 +2358,7 @@ def cmd_search(a) -> None:
 
 
 def _iter_local_messages(input_path: str):
-    """递归读取本地 .eml 文件与 .mbox 中的每封邮件，逐封产出 (folder_label, uid, raw_bytes)。
+    """递归读取本地 .eml 文件、.mbox 文件及 Apple Mail 导出的 .mbox 文件夹包，逐封产出 (folder_label, uid, raw_bytes)。
 
     逐封读取，Google Takeout 这类几 GB 的 mbox 也不会一次性读进内存。
     """
@@ -1973,10 +2383,16 @@ def _iter_local_messages(input_path: str):
     if not os.path.isdir(p):
         raise ValueError("本地路径不存在：%s" % input_path)
 
+    if os.path.basename(p).lower().endswith(".mbox") and os.path.isfile(os.path.join(p, "mbox")):
+        yield from from_mbox(os.path.join(p, "mbox"), os.path.basename(p), "mbox-1-")
+        return
+
     seq = 0
     for root, dirs, files in os.walk(p):
-        dirs.sort()
+        dirs[:] = sorted(d for d in dirs if d != "__MACOSX")
         for name in sorted(files):
+            if name.startswith("._") or name == ".DS_Store":
+                continue
             full = os.path.join(root, name)
             rel_dir = os.path.relpath(root, p)
             folder_label = "local" if rel_dir == "." else rel_dir.replace("\\", "/")
@@ -1985,20 +2401,32 @@ def _iter_local_messages(input_path: str):
                 seq += 1
                 with open(full, "rb") as f:
                     yield folder_label, "eml-%d" % seq, f.read()
-            elif low.endswith(".mbox"):
+            elif low.endswith(".mbox") and os.path.isfile(full):
                 seq += 1
                 yield from from_mbox(full, folder_label + "/" + name, "mbox-%d-" % seq)
+            elif low == "mbox" and os.path.basename(root).lower().endswith(".mbox"):
+                seq += 1
+                yield from from_mbox(full, folder_label, "mbox-%d-" % seq)
 
 
 def cmd_import_local(a) -> None:
     """离线导入本地导出的 .eml 目录或 .mbox 文件（不读凭据、不联网）。"""
     account_name = a.account or "local-export"
     raw_items = _iter_local_messages(a.input)
+    allowed_exts = parse_ext_list(getattr(a, "ext", None)) or (DOC_EXTS if getattr(a, "only_docs", False) else None)
+    skip_tx = bool(getattr(a, "skip_transaction_docs", False))
+    exclude_kws = parse_keyword_list(getattr(a, "exclude_filename", None))
+    inline_mode = getattr(a, "inline_images", None) or ("skip" if getattr(a, "only_docs", False) else "filter")
+    has_att_only = bool(getattr(a, "has_attachment", False))
+
     saver = AttachmentSaver(
         a.save_attachments,
         max_mb=a.max_mb,
-        inline_mode=a.inline_images,
+        inline_mode=inline_mode,
         min_inline_kb=a.min_inline_kb,
+        allowed_exts=allowed_exts,
+        skip_transaction_docs=skip_tx,
+        exclude_keywords=exclude_kws,
     )
     results: List[Dict[str, Any]] = []
     picked: List[Dict[str, Any]] = []
@@ -2019,6 +2447,8 @@ def cmd_import_local(a) -> None:
             sender = decode_str(msg.get("From", ""))
             subject = decode_str(msg.get("Subject", "")) or "(无主题)"
             snippet, atts = extract_parts(msg)
+            if has_att_only and not any(t["kind"] == "attachment" for t in atts):
+                continue
             body_text, body_kind = extract_body(msg)
             row: Dict[str, Any] = {
                 "folder": folder_label,
@@ -2046,6 +2476,7 @@ def cmd_import_local(a) -> None:
         except Exception as e:
             failed.append({"folder": folder_label, "uid": uid, "error": str(e)})
 
+    health = analyze_list_health(results)
     summary = {
         "tool_version": VERSION,
         "account": account_name,
@@ -2056,6 +2487,7 @@ def cmd_import_local(a) -> None:
         "failed": failed,
         "truncated": [],
         "attachment_summary": saver.stats,
+        "health_check": health,
         "results": results,
     }
     if a.save_list:
@@ -2199,22 +2631,37 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--save-attachments", metavar="DIR", help="附件落盘目录")
     p_search.add_argument("--save-bodies", metavar="DIR", help="正文 .md 落盘目录")
     p_search.add_argument("--max-mb", type=float, default=50.0, help="单附件最大 MB，默认 50")
-    p_search.add_argument("--inline-images", choices=["filter", "keep", "skip"], default="filter", help="内嵌图处理策略")
+    p_search.add_argument("--inline-images", choices=["filter", "keep", "skip"], default=None,
+                          help="内嵌图处理策略（默认 filter；传 --only-docs 时默认 skip）")
     p_search.add_argument("--min-inline-kb", type=float, default=15.0, help="filter 模式下内嵌图最小 KB，默认 15")
+    p_search.add_argument("--only-docs", action="store_true",
+                          help="仅保留文档类附件（PDF/Word/Excel/PPT/CSV 等），跳过图片和杂项")
+    p_search.add_argument("--ext", help="仅保留指定后缀的附件，逗号分隔，如 .pdf,.docx,.xlsx")
+    p_search.add_argument("--skip-transaction-docs", action="store_true",
+                          help="跳过疑似财务/订单/物流单据附件（PI/SPI/PO/Invoice/Payment/报价/水单/报关/提单等）")
+    p_search.add_argument("--exclude-filename", help="按文件名关键词排除附件（逗号分隔）")
+    p_search.add_argument("--batch-size", type=int, default=20, help="每次 FETCH 的邮件数（默认 20，大邮箱建议 15~25）")
+    p_search.add_argument("--chunk-days", type=int, default=30,
+                          help="时间范围超过此天数时自动按段切片检索（默认 30 天，设 0 关闭）")
     p_search.add_argument("--all", action="store_true", help="显式遍历全箱")
     p_search.add_argument("--json", action="store_true", help="输出 JSON")
     p_search.add_argument("--save-manifest", metavar="FILE", help="输出 manifest JSON 路径")
     p_search.add_argument("--resume", action="store_true", help="断点续传")
 
-    p_loc = sub.add_parser("import-local", help="离线导入 .eml 目录或 .mbox 文件")
-    p_loc.add_argument("--input", required=True, help="本地 .eml 目录或 .mbox 文件")
+    p_loc = sub.add_parser("import-local", help="离线导入 .eml 目录、.mbox 文件或 Apple Mail .mbox 包")
+    p_loc.add_argument("--input", required=True, help="本地 .eml 目录、.mbox 文件或 .mbox 文件夹包")
     p_loc.add_argument("--account", default="local-export", help="邮箱代号")
     p_loc.add_argument("--save-attachments", metavar="DIR", help="附件落盘目录")
     p_loc.add_argument("--save-bodies", metavar="DIR", help="正文 .md 落盘目录")
     p_loc.add_argument("--save-manifest", metavar="FILE", help="输出 manifest JSON 路径")
     p_loc.add_argument("--save-list", metavar="FILE", help="把清单写成 Markdown 表格（取料清单.md）")
+    p_loc.add_argument("--has-attachment", action="store_true", help="仅处理含真附件的邮件")
+    p_loc.add_argument("--only-docs", action="store_true", help="仅保留文档类附件")
+    p_loc.add_argument("--ext", help="仅保留指定后缀的附件，逗号分隔")
+    p_loc.add_argument("--skip-transaction-docs", action="store_true", help="跳过疑似财务/订单/物流单据附件")
+    p_loc.add_argument("--exclude-filename", help="按文件名关键词排除附件（逗号分隔）")
     p_loc.add_argument("--max-mb", type=float, default=50.0, help="单附件最大 MB")
-    p_loc.add_argument("--inline-images", choices=["filter", "keep", "skip"], default="filter", help="内嵌图处理策略")
+    p_loc.add_argument("--inline-images", choices=["filter", "keep", "skip"], default=None, help="内嵌图处理策略")
     p_loc.add_argument("--min-inline-kb", type=float, default=15.0, help="filter 模式下内嵌图最小 KB")
     p_loc.add_argument("--json", action="store_true", help="输出 JSON")
 
