@@ -53,7 +53,7 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
      python scripts/email_collector.py config test --account <代号>
      ```
    - 测试后报告最早可见日期，以及 stderr 里的警告。出现「近 30 天」警告就停下，让客户先改收取范围。
-5. **导出路线**：给出 client-export-fallback.md 里对应软件的导出步骤，请用户把导出文件放到 `D:\SEO-Runs\<项目名>\导出邮件\<代号>\`。这个目录**不要放进 `原始资料`**。
+5. **导出路线**：给出 client-export-fallback.md 里对应软件的导出步骤，请用户把导出文件放到 `<项目目录>/导出邮件/<代号>/`（Windows 默认 `D:\SEO-Runs\<项目名>\导出邮件\<代号>\`，Mac 默认 `~/SEO-Runs/<项目名>/导出邮件/<代号>/`）。这个目录**不要放进 `原始资料`**。
 
 最后列一张表：代号 / 邮箱 / 路线 / 状态（已连通、等客户、等 IT、等导出文件）。
 
@@ -63,14 +63,15 @@ description: 只读地从客户邮箱取出正文和附件，交给 prepare-seo-
 
 参数：项目目录、范围（默认近 90 天）、关键词（可选，单值）、要哪些邮箱（默认全部已配置的邮箱，加上 `导出邮件\` 下的所有代号）。
 
-**第一步：列清单，然后停下等确认。** 每个在线邮箱运行：
+**第一步：列清单，然后停下等确认。** 每个在线邮箱运行（下面以 `<项目目录>` 代表 Windows 的 `D:\SEO-Runs\<项目名>` 或 Mac 的 `~/SEO-Runs/<项目名>`）：
 
 ```bash
 python scripts/email_collector.py search --account <代号> <检索条件> --all-folders --limit 0 --scan-limit 0 \
-  --list-attachments --save-list D:\SEO-Runs\<项目名>\取料清单-<代号>.md
+  --list-attachments --save-list "<项目目录>/取料清单-<代号>.md"
 ```
 
 - 检索条件：`--days 90`、`--since/--before`、`--keyword`，或者用户说「不限」时用 `--all`。至少要有一个。
+- **跨系统项目根目录**：Windows 默认 `D:\SEO-Runs\<项目名>`，macOS/Linux 默认 `~/SEO-Runs/<项目名>`（用户只给项目名时按当前操作系统选对应的根目录）。
 - 导出文件不需要列清单，统计一下文件数和大小即可。
 - 向用户汇报：每个代号命中几封、带附件的几封、跨文件夹去重几封、退出码。
 
@@ -78,20 +79,20 @@ python scripts/email_collector.py search --account <代号> <检索条件> --all
 
 ```bash
 python scripts/email_collector.py search --account <代号> <同样的检索条件> --all-folders --limit 0 --scan-limit 0 \
-  --save-bodies      D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\正文 \
-  --save-attachments D:\SEO-Runs\<项目名>\原始资料\邮箱\<代号>\附件 \
-  --save-manifest    D:\SEO-Runs\<项目名>\mail-manifest-<代号>.json \
-  --save-list        D:\SEO-Runs\<项目名>\取料清单-<代号>.md
+  --save-bodies      "<项目目录>/原始资料/邮箱/<代号>/正文" \
+  --save-attachments "<项目目录>/原始资料/邮箱/<代号>/附件" \
+  --save-manifest    "<项目目录>/mail-manifest-<代号>.json" \
+  --save-list        "<项目目录>/取料清单-<代号>.md"
 
-python scripts/email_collector.py import-local --input D:\SEO-Runs\<项目名>\导出邮件\<代号> --account <代号> \
-  --save-bodies ...\邮箱\<代号>\正文 --save-attachments ...\邮箱\<代号>\附件 \
-  --save-manifest D:\SEO-Runs\<项目名>\mail-manifest-<代号>.json --save-list D:\SEO-Runs\<项目名>\取料清单-<代号>.md
+python scripts/email_collector.py import-local --input "<项目目录>/导出邮件/<代号>" --account <代号> \
+  --save-bodies "<项目目录>/原始资料/邮箱/<代号>/正文" --save-attachments "<项目目录>/原始资料/邮箱/<代号>/附件" \
+  --save-manifest "<项目目录>/mail-manifest-<代号>.json" --save-list "<项目目录>/取料清单-<代号>.md"
 ```
 
 **第三步：合并。** 只有一个邮箱时也合并，保证下游始终只读一份 `mail-manifest.json`：
 
 ```bash
-python scripts/email_collector.py merge-manifests --input "D:\SEO-Runs\<项目名>\mail-manifest-*.json" --output D:\SEO-Runs\<项目名>\mail-manifest.json
+python scripts/email_collector.py merge-manifests --input "<项目目录>/mail-manifest-*.json" --output "<项目目录>/mail-manifest.json"
 ```
 
 **第四步：汇报和收尾。**

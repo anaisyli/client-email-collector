@@ -498,6 +498,28 @@
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
 
+    .os-switch {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .os-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .os-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
     footer {
       text-align: center;
       color: var(--text-muted);
@@ -565,8 +587,14 @@
 
       <section class="quickfill">
         <div class="quickfill-head">
-          <span class="quickfill-title">⚡ 现场快捷填写（选填：填完后下面所有指令自动替换，直接复制就能发）</span>
-          <button type="button" class="btn-ghost" id="clearVarsBtn">清空填写</button>
+          <span class="quickfill-title">⚡ 现场快捷填写（选填：切换系统、填好名字后，下面所有指令自动替换）</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <div class="os-switch" role="group" aria-label="电脑系统切换">
+              <button type="button" class="os-btn active" data-os="win">Windows (D:\)</button>
+              <button type="button" class="os-btn" data-os="mac">MacBook (~/)</button>
+            </div>
+            <button type="button" class="btn-ghost" id="clearVarsBtn">清空填写</button>
+          </div>
         </div>
         <div class="quickfill-grid">
           <div class="field">
@@ -735,8 +763,8 @@
           <div class="prompt-box">
             <div class="prompt-bar"><span>复制发送 · 2A 正文+附件落盘并合并</span><button class="copy-btn" type="button">复制</button></div>
             <pre data-template="确认，可以开始取料。按下面规矩执行：
-1. 在线邮箱：按代号逐个落到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\（正文\ 和 附件\），
-   清单存成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;代号&gt;.json 和 取料清单-&lt;代号&gt;.md；
+1. 在线邮箱：按代号逐个落到 D:\SEO-Runs\&lt;项目名&gt;\原始资料\邮箱\&lt;代号&gt;\（正文 和 附件），
+   清单存成 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest-&lt;代号&gt;.json 和 D:\SEO-Runs\&lt;项目名&gt;\取料清单-&lt;代号&gt;.md；
 2. 导出目录：若 D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;代号&gt;\ 下有文件，用 import-local 一并导入到对应代号目录；
 3. 合并清单：全部完成后用 merge-manifests 把所有 mail-manifest-*.json 合成一份
    D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json（放在 原始资料 外面）。
@@ -785,7 +813,7 @@
 
         <h3 id="step3-2">3.2 初筛（所有邮箱落盘并合并总清单后，统一只跑这一次）</h3>
         <div class="prompt-box">
-          <div class="prompt-bar"><span>复制发送 · 3.2 统一初筛</span><button class="copy-btn" type="button">复制</button></div>
+          <div class="prompt-bar"><span>复制发送 · 3.2 统一初筛（含 --zip 跨系统防乱码打包）</span><button class="copy-btn" type="button">复制</button></div>
           <pre data-template="使用 $prepare-seo-knowledge-materials 初筛 D:\SEO-Runs\&lt;项目名&gt;\原始资料。
 
 我确认，这批资料可以用于本次知识库初筛，范围仅限本次提供的资料。
@@ -794,7 +822,8 @@
 整理包输出到 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包，工作文件放在 D:\SEO-Runs\&lt;项目名&gt;\_working。
 附件关联用 D:\SEO-Runs\&lt;项目名&gt;\mail-manifest.json（没有这个文件就不传）。
 必须用 skill 自带脚本搬文件和校验，不要自己写脚本。
-verify_package.py 报告 &quot;verified&quot;: true 才算完成；把校验结果和客户确认表里的条数告诉我。
+verify_package.py 报告 &quot;verified&quot;: true 才算完成，并顺手加 --zip 打包成 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包.zip（防跨系统传文件中文乱码）。
+把校验结果、zip 路径和客户确认表里的条数告诉我。
 客户确认表要写成客户看得懂的话，不要出现 R2、B 这类内部代码。
 
 不要修改源文件（这一条没有例外）。
@@ -806,8 +835,15 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成；把校验结�
           <strong>⚠️ 「我确认……范围仅限本次提供的资料」这句不能省</strong>——范围确认是硬门槛，缺这句技能会在读正文前直接停下。
         </div>
 
-        <h3 id="step3-3">3.3 交付：拿走 <code>02_初筛包</code> 整个文件夹</h3>
+        <h3 id="step3-3">3.3 交付：拿走 <code>02_初筛包</code>（跨系统发包请用 <code>--zip</code>）</h3>
         <p>交付前先确认 <code>审计记录\校验结果.json</code> 里 <code>verified</code> 是 <code>true</code>。<strong><code>02_初筛包</code> 是内部资料，不要整包直接转发给客户</strong>；<code>原始资料/</code> 客户不在意可拷走留档，在意则不拷，且绝不能直接当知识库喂进去。</p>
+        <div class="callout warn">
+          <strong>MacBook 发给 Windows 同事时，千万不要用苹果右键自带的「压缩」</strong>（否则 Windows 解压会中文乱码、漏文件、还夹带 <code>__MACOSX</code> 垃圾文件）。直接发上面 <code>--zip</code> 打好的 <code>02_初筛包.zip</code>；如果当时忘了打包，发下面这句补打即可：
+        </div>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 单独校验并打防乱码 zip 包</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="用 prepare-seo-knowledge-materials 的 verify_package.py 对 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包 跑一次校验并加上 --zip 打包，把生成的 zip 路径给我。"></pre>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -918,26 +954,44 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成；把校验结�
       });
       renderChecks();
 
-      // 2. Quick-fill variables across all prompt templates
+      // 2. Quick-fill variables & OS switch across all prompt templates
       var varProject = document.getElementById("varProject");
       var varCompany = document.getElementById("varCompany");
       var varAccount = document.getElementById("varAccount");
+      var osBtns = Array.prototype.slice.call(document.querySelectorAll(".os-btn"));
       var pres = Array.prototype.slice.call(document.querySelectorAll("pre[data-template]"));
 
+      function detectDefaultOs() {
+        var plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "").toLowerCase();
+        return plat.indexOf("mac") !== -1 ? "mac" : "win";
+      }
       function loadVars() {
         try { return JSON.parse(localStorage.getItem(STORAGE_VARS) || "{}"); } catch (e) { return {}; }
       }
       function saveVars(v) {
         try { localStorage.setItem(STORAGE_VARS, JSON.stringify(v)); } catch (e) {}
       }
+      var currentOs = loadVars().os || detectDefaultOs();
+
+      function renderOsButtons() {
+        osBtns.forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-os") === currentOs);
+        });
+      }
       function applyTemplates() {
         var p = varProject.value.trim();
         var c = varCompany.value.trim();
         var a = varAccount.value.trim();
-        saveVars({ project: varProject.value, company: varCompany.value, account: varAccount.value });
+        saveVars({ project: varProject.value, company: varCompany.value, account: varAccount.value, os: currentOs });
+        renderOsButtons();
 
         pres.forEach(function (pre) {
           var text = pre.getAttribute("data-template");
+          if (currentOs === "mac") {
+            text = text.replace(/D:\\SEO-Runs\\[^\s"'（），。：]+/g, function (m) {
+              return "~/SEO-Runs/" + m.slice("D:\\SEO-Runs\\".length).replace(/\\/g, "/");
+            });
+          }
           if (p) text = text.replace(/<项目名>/g, p);
           if (c) text = text.replace(/<客户公司名>/g, c);
           if (a) {
@@ -952,6 +1006,12 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成；把校验结�
       if (savedV.project) varProject.value = savedV.project;
       if (savedV.company) varCompany.value = savedV.company;
       if (savedV.account) varAccount.value = savedV.account;
+      osBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          currentOs = btn.getAttribute("data-os");
+          applyTemplates();
+        });
+      });
       [varProject, varCompany, varAccount].forEach(function (inp) {
         inp.addEventListener("input", applyTemplates);
       });
