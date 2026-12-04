@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>邮箱资料整理指南 · 客户极简版</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-light: #eff6ff;
+      --primary-border: #bfdbfe;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --green-border: #a7f3d0;
+      --amber: #92400e;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 15px;
+    }
+
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+      word-break: break-word;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid var(--primary-border);
+    }
+    .badge.green {
+      background: var(--green-bg);
+      color: var(--green);
+      border-color: var(--green-border);
+    }
+
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 22px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 26px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+      border-color: var(--primary-border);
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      line-height: 1.35;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-secondary);
+    }
+
+    .trust-grid {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .trust-item {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .trust-item strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+    .trust-item span {
+      color: var(--text-secondary);
+      font-size: 12.5px;
+    }
+
+    /* Quick-fill bar */
+    .quickfill {
+      background: #f8fafc;
+      border: 1px dashed var(--primary-border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .quickfill-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .quickfill-title {
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .os-switch {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .os-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .os-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-secondary);
+      padding: 5px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    .btn-ghost:hover {
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+    .quickfill-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    .field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Checklist */
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 8px 0 12px;
+    }
+    .progress-bar {
+      flex: 1;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.25s ease;
+    }
+    .progress-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .checklist {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .checklist li label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      cursor: pointer;
+      background: #fff;
+      font-size: 13.5px;
+    }
+    .checklist li label:hover { background: var(--surface-soft); }
+    .checklist input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--green);
+      flex-shrink: 0;
+    }
+    .checklist li.done label {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: #065f46;
+    }
+    .checklist li.done span {
+      text-decoration: line-through;
+      opacity: 0.85;
+    }
+
+    /* Step Cards */
+    .step-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 11px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--primary);
+    }
+    .pill.gray { background: #64748b; }
+    .pill.teal { background: #0f766e; }
+    h2 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.35;
+    }
+    p { margin: 8px 0 12px; }
+    ul, ol { margin: 8px 0 12px; padding-left: 20px; }
+    li { margin: 5px 0; }
+
+    /* Prompt box */
+    .prompt-box {
+      margin: 10px 0 14px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+    .prompt-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .copy-btn {
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .copy-btn.copied { background: var(--green); border-color: var(--green); color: #fff; }
+    .prompt-box pre {
+      margin: 0;
+      padding: 14px 16px;
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Callouts & Tables */
+    .callout {
+      padding: 12px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      margin: 12px 0 0;
+      font-size: 14px;
+    }
+    .callout.info {
+      background: var(--primary-light);
+      border-color: var(--primary-border);
+    }
+    .callout.warn {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+    .callout.ok {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: #064e3b;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 12px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: #fff;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-soft);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    details {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-top: 10px;
+      background: var(--surface-soft);
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text);
+    }
+    details ul { margin-bottom: 4px; }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      padding-top: 6px;
+    }
+
+    @media (max-width: 760px) {
+      .trust-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quickfill-grid, .checklist { grid-template-columns: 1fr; }
+      .card { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>📧 邮箱资料整理指南</span>
+        <span class="badge">客户极简版</span>
+      </div>
+      <span class="badge green">只在您自己电脑运行 · 只读不改邮箱</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card hero">
+      <h1>4 步整理好公司邮箱里的产品资料</h1>
+      <p>不用学命令、也不用懂技术，只需要把下面准备好的几段话复制发给 WorkBuddy 助手，它会一步步帮您完成连接、筛选和打包。</p>
+      <div class="trust-grid">
+        <div class="trust-item">
+          <strong>🔒 只在自己电脑跑</strong>
+          <span>文件都保存在本地目录，不会上传给陌生服务器</span>
+        </div>
+        <div class="trust-item">
+          <strong>👀 只读不改邮箱</strong>
+          <span>绝不会删除、移动、转发或标为已读</span>
+        </div>
+        <div class="trust-item">
+          <strong>🧾 单据自动隔离</strong>
+          <span>发票、水单、PO、合同、报价单自动跳过或隔离</span>
+        </div>
+        <div class="trust-item">
+          <strong>🧹 用完一键清码</strong>
+          <span>整理完立刻删掉临时授权码，双重安心</span>
+        </div>
+      </div>
+      <div class="callout info" style="margin-top:14px">
+        <strong>💡 最快捷径：</strong>如果您电脑里本来就有整理好的产品手册、规格书、认证文件夹，直接把它<strong>复制</strong>到电脑的 <code>原始资料</code> 文件夹，就能直接跳到【第 3 步】整理打包，不用翻老邮箱。
+      </div>
+    </section>
+
+    <section class="quickfill">
+      <div class="quickfill-head">
+        <span class="quickfill-title">⚡ 先选一下电脑系统和公司名字，下面所有指令会自动填好</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="os-switch" role="group" aria-label="电脑系统切换">
+            <button type="button" class="os-btn active" data-os="win">Windows 电脑</button>
+            <button type="button" class="os-btn" data-os="mac">苹果 MacBook</button>
+          </div>
+          <button type="button" class="btn-ghost" id="clearVarsBtn">清空</button>
+        </div>
+      </div>
+      <div class="quickfill-grid">
+        <div class="field">
+          <label for="varShort">公司简称（用于文件夹名字，如：星辰科技）</label>
+          <input id="varShort" type="text" placeholder="留空则保留 &lt;公司简称&gt;" />
+        </div>
+        <div class="field">
+          <label for="varFull">公司全称（如：星辰精密仪器有限公司）</label>
+          <input id="varFull" type="text" placeholder="留空则保留 &lt;贵司名称&gt;" />
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <h2>完成进度</h2>
+        <button type="button" class="btn-ghost" id="resetChecklistBtn" style="margin-left:auto">重置</button>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <span class="progress-text" id="progressText">0 / 5</span>
+      </div>
+      <ul class="checklist" id="checklistItems">
+        <li><label><input type="checkbox" data-check="k0" /><span>准备：装好 WorkBuddy 整理工具（首次做 1 次）</span></label></li>
+        <li><label><input type="checkbox" data-check="k1" /><span>第 1 步：接好邮箱（授权码或本地导出文件）</span></label></li>
+        <li><label><input type="checkbox" data-check="k2" /><span>第 2 步：看完清单体检，选好方案完成下载</span></label></li>
+        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：生成 <code>02_初筛包.zip</code> 并发给我们</span></label></li>
+        <li><label><input type="checkbox" data-check="k4" /><span>第 4 步：清空临时授权码</span></label></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <span class="pill gray">首次装机做 1 次 · 约 1 分钟</span>
+        <h2>准备 · 安装整理助手</h2>
+      </div>
+      <p>打开 WorkBuddy，整段复制发给它：</p>
+      <div class="prompt-box">
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="请帮我安装这两个工具（不用跑测试）：
+1. client-email-collector：https://github.com/anaisyli/client-email-collector
+2. prepare-seo-knowledge-materials：https://github.com/anaisyli/prepare-seo-knowledge-materials
+装好告诉我「已就绪」就行。"></pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <span class="pill">第 1 步 · 约 3 分钟</span>
+        <h2>连接要整理的邮箱</h2>
+      </div>
+      <p>把要找产品资料的邮箱（比如销售、技术支持邮箱）列在下面发给 WorkBuddy：</p>
+      <div class="prompt-box">
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy（发之前把邮箱改成您的真实邮箱）</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="请用 client-email-collector 帮我连接下面这些邮箱（项目目录：D:\SEO-Runs\&lt;公司简称&gt;）：
+- 销售邮箱：xxx@公司域名.com
+- 技术支持：yyy@公司域名.com（如果只有一个邮箱，把这行删掉）
+
+请同时告诉我两种做法：
+1. 如果用临时授权码连接，怎么在邮箱里开通；
+2. 如果邮箱太大或不方便给授权码，用哪种官方支持的方式把邮件导出成文件。"></pre>
+      </div>
+      <ul>
+        <li><strong>怎么把授权码交给 WorkBuddy（二选一）</strong>：生成临时授权码后<strong>直接发给 WorkBuddy</strong>；如果介意发在聊天框里，对它说一声「<strong>弹窗输入</strong>」，电脑会弹出一个带星号遮盖的小输入框。</li>
+        <li><strong>记得把「收取范围」改成「全部」</strong>：QQ、163、阿里、腾讯企业邮等默认只同步「近 30 天」，需要取更早的产品资料时请按提示在网页端改成「全部」。</li>
+      </ul>
+
+      <details>
+        <summary>📂 不方便给授权码 / 微软或谷歌企业邮 / 邮箱特别大？点这里看各家官方导出方式</summary>
+        <ul>
+          <li><strong>苹果 Mac 自带「邮件」App</strong>：选中文件夹 → 顶部菜单 <code>邮箱 → 导出邮箱…</code>，导出成 <code>.mbox</code> 文件夹包。</li>
+          <li><strong>Foxmail（Windows 常见）</strong>：打开文件夹 → <code>Ctrl+A</code> 全选 → 右键「导出邮件」保存成 <code>.eml</code>。</li>
+          <li><strong>企业微信电脑端（腾讯企业邮）</strong>：进「邮件」多选 → 右键「导出邮件」或直接拖到桌面。</li>
+          <li><strong>飞书桌面端</strong>：管理员开权限后，点头像 <code>设置 → 邮箱 → 邮件导出</code>，导成 <code>.mbox</code>。</li>
+          <li><strong>⚠️ 注意</strong>：阿里邮箱和腾讯企业邮的<strong>网页端</strong>普通账号只能一封一封下载，不支持整文件夹导出，请用上面任一桌面软件导出。导出文件放到 <code id="exportHintPath">D:\SEO-Runs\&lt;公司简称&gt;\导出邮件\&lt;邮箱代号&gt;\</code> 即可。</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <span class="pill">第 2 步</span>
+        <h2>先看清单体检，再决定下载哪些文件</h2>
+      </div>
+      <p>这样不会盲目下载一大堆无用的通知邮件和重复单据。先发下面这段话，让助手只列清单不下载：</p>
+      <div class="prompt-box">
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy · 先列清单体检</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="请用 client-email-collector 帮我检查 D:\SEO-Runs\&lt;公司简称&gt; 对应的邮箱：
+范围：近 3 个月   （也可改成 近 1 年，或 2026-01-01 至 2026-06-30）
+文件夹：所有文件夹
+
+先只列清单，不要下载正文和附件；如果邮件很多请按月份分段跑，不要修改工具文件。
+清单跑完后，请告诉我里面有多少封纯往来邮件、多少发票/订单/报价单、多少产品手册/技术文档，并推荐最合适的方案，等我确认再开始下载。"></pre>
+      </div>
+      <p>看到助手汇报的统计后，选一档回复它就行：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>您回复这句话</th><th>适合谁</th><th>会下载什么</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>按 A 档开始下载并合并</strong></td><td><strong>大邮箱 / 查半年以上（最推荐）</strong></td><td><strong>只下产品手册、规格书、报告等文档</strong>；不存邮件正文，自动跳过发票/水单/采购单/报价单和杂图</td></tr>
+            <tr><td><strong>按 B 档开始下载并合并</strong></td><td><strong>近 1～3 个月 / 技术支持邮箱</strong></td><td>保留邮件正文 + 产品文档，自动跳过单据和杂图</td></tr>
+            <tr><td><strong>按 C 档全量下载并合并</strong></td><td><strong>小邮箱 / 怕漏任何图片</strong></td><td>正文和全部附件原样保留</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout ok">
+        哪怕选了 A 档或 B 档，所有被跳过的附件文件名依然会记录在清单里，以后真需要哪一份随时都能单独补取。
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <span class="pill">第 3 步</span>
+        <h2>自动分类整理，打成不会乱码的压缩包</h2>
+      </div>
+      <p>等邮箱下载完（或者您已经把电脑里的产品文件夹复制进 <code>原始资料</code> 文件夹）之后，发这段话：</p>
+      <div class="prompt-box">
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy · 自动整理并打包</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="请用 prepare-seo-knowledge-materials 帮我整理 D:\SEO-Runs\&lt;公司简称&gt;\原始资料。
+
+我确认，这批资料可以用于本次知识库初筛，范围仅限本次提供的资料。
+
+公司名称：&lt;贵司名称&gt;。
+整理结果输出到 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包，并请帮我生成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包.zip；
+如果目录里有 mail-manifest.json，请一并用于关联附件。
+请不要修改我的任何源文件，也不用访问外网补充资料；生成后把 zip 文件路径和「客户确认表」里的条数发给我。"></pre>
+      </div>
+      <div class="callout warn">
+        <strong>整理完后怎么发给我们？</strong><br />
+        请把助手生成的 <strong><code>02_初筛包.zip</code></strong> 直接发给我们（苹果 Mac 电脑千万不要自己右键「压缩」，用它生成的这个 zip 就完全不会乱码）。包里面的 <code>客户确认表.xlsx</code> 列出了一些需要您核对的地方，您有空时在「您的选择」一列选好 <strong>保留 / 不用 / 需要修改</strong> 发回给我们就行。
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <span class="pill teal">第 4 步 · 30 秒收尾</span>
+        <h2>清空临时授权码</h2>
+      </div>
+      <p>打包发完后，发最后这句让 WorkBuddy 清掉保存在您电脑上的授权码：</p>
+      <div class="prompt-box">
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="资料已经全部整理打包好了，请用 client-email-collector 清空我电脑上保存的临时邮箱授权码。"></pre>
+      </div>
+      <p style="margin-bottom:0;color:var(--text-secondary);font-size:14px">清理完成后，您也可以再到邮箱网页版里把刚才生成的临时授权码删掉，彻底放心。</p>
+    </section>
+
+    <section class="card">
+      <div class="step-head">
+        <h2>常见问题</h2>
+      </div>
+      <ul>
+        <li><strong>只看到最近 30 天邮件？</strong> 去网页版邮箱设置里，把 IMAP 收取范围从「最近 30 天」改成「全部」再让助手重连即可。</li>
+        <li><strong>大邮箱中途断连了怎么办？</strong> 歇 5～10 分钟，直接对 WorkBuddy 说「<strong>接着上次继续跑</strong>」，它会接上进度，不会重复下载。</li>
+        <li><strong>担心发票、合同、客户名单泄露？</strong> 本工具只在您自己电脑跑，下载和初筛都有单据过滤与隔离；最终入库前还要经过您的 <code>客户确认表.xlsx</code> 把关。</li>
+      </ul>
+    </section>
+
+    <footer>
+      邮箱资料整理指南 · 客户极简版
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var STORAGE_CHECK = "sop_client_checks";
+      var STORAGE_VARS = "sop_client_vars";
+
+      var checkboxes = Array.prototype.slice.call(document.querySelectorAll('#checklistItems input[type="checkbox"]'));
+      var progressFill = document.getElementById("progressFill");
+      var progressText = document.getElementById("progressText");
+
+      function loadJson(key) {
+        try { return JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { return {}; }
+      }
+      function saveJson(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+      }
+
+      function renderChecks() {
+        var state = loadJson(STORAGE_CHECK);
+        var done = 0;
+        checkboxes.forEach(function (cb) {
+          var key = cb.getAttribute("data-check");
+          cb.checked = !!state[key];
+          cb.closest("li").classList.toggle("done", cb.checked);
+          if (cb.checked) done++;
+        });
+        var pct = checkboxes.length ? Math.round((done / checkboxes.length) * 100) : 0;
+        progressFill.style.width = pct + "%";
+        progressText.textContent = done + " / " + checkboxes.length;
+      }
+      checkboxes.forEach(function (cb) {
+        cb.addEventListener("change", function () {
+          var state = loadJson(STORAGE_CHECK);
+          state[cb.getAttribute("data-check")] = cb.checked;
+          saveJson(STORAGE_CHECK, state);
+          renderChecks();
+        });
+      });
+      document.getElementById("resetChecklistBtn").addEventListener("click", function () {
+        saveJson(STORAGE_CHECK, {});
+        renderChecks();
+      });
+      renderChecks();
+
+      var varShort = document.getElementById("varShort");
+      var varFull = document.getElementById("varFull");
+      var exportHintPath = document.getElementById("exportHintPath");
+      var osBtns = Array.prototype.slice.call(document.querySelectorAll(".os-btn"));
+      var pres = Array.prototype.slice.call(document.querySelectorAll("pre[data-template]"));
+
+      function detectDefaultOs() {
+        var plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "").toLowerCase();
+        return plat.indexOf("mac") !== -1 ? "mac" : "win";
+      }
+
+      var savedV = loadJson(STORAGE_VARS);
+      var currentOs = savedV.os || detectDefaultOs();
+      if (savedV.short) varShort.value = savedV.short;
+      if (savedV.full) varFull.value = savedV.full;
+
+      function formatText(tpl) {
+        var text = tpl;
+        var s = varShort.value.trim();
+        var f = varFull.value.trim();
+        if (currentOs === "mac") {
+          text = text.replace(/D:\\SEO-Runs\\[^\s"'（），。：；]+/g, function (m) {
+            return "~/SEO-Runs/" + m.slice("D:\\SEO-Runs\\".length).replace(/\\/g, "/");
+          });
+        }
+        if (s) text = text.replace(/<公司简称>/g, s);
+        if (f) text = text.replace(/<贵司名称>/g, f);
+        return text;
+      }
+
+      function applyTemplates() {
+        saveJson(STORAGE_VARS, { short: varShort.value, full: varFull.value, os: currentOs });
+        osBtns.forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-os") === currentOs);
+        });
+        pres.forEach(function (pre) {
+          pre.textContent = formatText(pre.getAttribute("data-template"));
+        });
+        if (exportHintPath) {
+          exportHintPath.textContent = formatText("D:\\SEO-Runs\\<公司简称>\\导出邮件\\<邮箱代号>\\");
+        }
+      }
+
+      osBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          currentOs = btn.getAttribute("data-os");
+          applyTemplates();
+        });
+      });
+      [varShort, varFull].forEach(function (inp) {
+        inp.addEventListener("input", applyTemplates);
+      });
+      document.getElementById("clearVarsBtn").addEventListener("click", function () {
+        varShort.value = "";
+        varFull.value = "";
+        applyTemplates();
+      });
+      applyTemplates();
+
+      document.querySelectorAll(".prompt-box .copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var pre = btn.closest(".prompt-box").querySelector("pre");
+          var text = pre ? pre.textContent : "";
+          function markCopied() {
+            btn.textContent = "已复制 ✓";
+            btn.classList.add("copied");
+            setTimeout(function () {
+              btn.textContent = "复制";
+              btn.classList.remove("copied");
+            }, 1600);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(markCopied).catch(function () {
+              fallbackCopy(text, markCopied);
+            });
+          } else {
+            fallbackCopy(text, markCopied);
+          }
+        });
+      });
+
+      function fallbackCopy(text, cb) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); cb(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    })();
+  </script>
+</body>
+</html>
