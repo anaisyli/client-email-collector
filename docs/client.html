@@ -473,7 +473,7 @@
         </div>
       </div>
       <div class="callout info" style="margin-top:14px">
-        <strong>💡 最快捷径：</strong>如果您电脑里本来就有整理好的产品手册、规格书、认证文件夹，直接把它<strong>复制</strong>到电脑的 <code>原始资料</code> 文件夹，就能直接跳到【第 3 步】整理打包，不用翻老邮箱。
+        <strong>💡 温馨提示：</strong>如果您电脑里本来就有整理好的产品资料文件夹（产品手册、规格书、画册、证书等），其实不用翻邮箱——可以直接把文件夹发给我们；如果里面混着报价单或客户资料想先筛一遍，把它复制到 <code id="localTipPath">D:\SEO-Runs\&lt;公司简称&gt;\原始资料</code>（没有这个文件夹就新建一个），就能跳过前两步，直接做【第 3 步】。
       </div>
     </section>
 
@@ -604,7 +604,7 @@
         <span class="pill">第 3 步</span>
         <h2>自动分类整理，打成不会乱码的压缩包</h2>
       </div>
-      <p>等邮箱下载完（或者您已经把电脑里的产品文件夹复制进 <code>原始资料</code> 文件夹）之后，发这段话：</p>
+      <p>等邮箱下载完（或者您已经把本地资料放进上面的文件夹）之后，发这段话：</p>
       <div class="prompt-box">
         <div class="prompt-bar"><span>复制发送给 WorkBuddy · 自动整理并打包</span><button class="copy-btn" type="button">复制</button></div>
         <pre data-template="请用 prepare-seo-knowledge-materials 帮我整理 D:\SEO-Runs\&lt;公司简称&gt;\原始资料。
@@ -696,6 +696,7 @@
 
       var varShort = document.getElementById("varShort");
       var varFull = document.getElementById("varFull");
+      var localTipPath = document.getElementById("localTipPath");
       var exportHintPath = document.getElementById("exportHintPath");
       var osBtns = Array.prototype.slice.call(document.querySelectorAll(".os-btn"));
       var pres = Array.prototype.slice.call(document.querySelectorAll("pre[data-template]"));
@@ -732,6 +733,9 @@
         pres.forEach(function (pre) {
           pre.textContent = formatText(pre.getAttribute("data-template"));
         });
+        if (localTipPath) {
+          localTipPath.textContent = formatText("D:\\SEO-Runs\\<公司简称>\\原始资料");
+        }
         if (exportHintPath) {
           exportHintPath.textContent = formatText("D:\\SEO-Runs\\<公司简称>\\导出邮件\\<邮箱代号>\\");
         }
