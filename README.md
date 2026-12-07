@@ -43,7 +43,7 @@ QQ、网易、阿里、腾讯企业邮、网易企业邮**默认只给第三方�
 ### 其他情况
 
 - **钉钉企业邮箱，管理员不放开**：如果本机已登录对应的钉钉账号，可以改用 `dingtalk-mail`（`dws mail`）手动取。它不会生成 `mail-manifest.json`。
-- **导出文件格式**：`import-local` 原生支持 `.eml` 目录、`.mbox` 文件和 **Mac 自带「邮件」导出的 `.mbox` 文件夹包**（并自动忽略 `__MACOSX` 和 `._*`）。
+- **导出文件格式**：`import-local` 原生支持 `.eml` 目录、`.mbox` 文件、**Mac 自带「邮件」导出的 `.mbox` 文件夹包**，以及**含 `.eml` 的 `.zip` 包**（如网易网页端导出的 `messages_package*.zip`），并自动忽略 `__MACOSX` 和 `._*`。（如果不需要事先过滤或与在线邮箱合并，也可以直接把导出文件放进 `原始资料/`，新版 `prepare-seo-knowledge-materials` 会一步到位自动拆包并初筛。）
   - 阿里/腾讯企业邮普通网页端**不能按文件夹批量导出**（只能单封 `.eml`）；整箱导出请用 Foxmail / Mac 邮件 / 企业微信电脑端（腾讯）/ 飞书桌面端（飞书），或阿里企业邮「邮件归档」管理员后台。
   - Outlook 的 `.pst` 要先转成 `.eml`；Thunderbird 要先用 ImportExportTools NG 导出成 `.eml`。
   - 各家官网核实过的导出能力与操作见 `references/client-export-fallback.md`。
@@ -132,7 +132,7 @@ https://github.com/anaisyli/client-email-collector
 python -m unittest discover -s tests -v
 ```
 
-测试用本地假 IMAP 服务器，不连真实邮箱。目前共 30 个用例。
+测试用本地假 IMAP 服务器，不连真实邮箱。目前共 31 个用例。
 
 ## 目录
 

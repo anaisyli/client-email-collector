@@ -23,12 +23,12 @@
 3. **超大历史邮箱在线拉取频繁触发服务端限频**：几万封老邮件直接用客户端或 Takeout/飞书导出往往更快更稳。
 4. **客户介意给授权码**：客户不放心给钥匙，愿意自己把关键文件夹导出来交付。
 
-> 导出的 `.eml` 文件夹、`.mbox` 文件或 **Mac 自带「邮件」导出的 `.mbox` 文件夹包**，用 `scripts/email_collector.py import-local` 导入后，目录结构和 manifest 字段跟在线取料一样（`正文/` + `附件/` + `mail-manifest-<代号>.json`），下游可以直接用。
+> 导出的 `.eml` 文件夹、`.mbox` 文件、**Mac 自带「邮件」导出的 `.mbox` 文件夹包**，以及**含 `.eml` 的 `.zip` 包**（如网易网页端导出的压缩包），有两种用法：
+> - **一步到位（日常推荐）**：直接放进 `<项目目录>/原始资料/` 跑 `prepare-seo-knowledge-materials`，它内置的 `unpack_emails.py` 会先拆出正文、附件和 `mail-manifest.json` 再初筛。
+> - **海量导出需要先做 A/B/C 档过滤、或要与在线邮箱合并**：放进 `<项目目录>/导出邮件/<代号>/`，用 `scripts/email_collector.py import-local` 过滤并合并总 `mail-manifest.json`。
 > - 多个文件夹里重复的同一封信，按 Message-ID 只导一次。
 > - 几 GB 的 `.mbox` 会逐封读取，不会一次性读进内存；导入时也支持 `--only-docs`、`--skip-transaction-docs` 等过滤参数。
-> - 只认 `.eml` 和 `.mbox`（含 Mac `.mbox` 文件夹包）：`.pst` 要先转换；Thunderbird 本地的邮件文件没有扩展名，要先用插件导出成 `.eml`。
->
-> 导出文件请放在 `<项目目录>/导出邮件/<代号>/`（Windows 默认 `D:\SEO-Runs\<项目名>\导出邮件\<代号>\`，Mac 默认 `~/SEO-Runs/<项目名>/导出邮件/<代号>\`），**不要放进 `原始资料`**，否则初筛时会被当成资料再筛一遍。
+> - 只认 `.eml`、`.mbox`（含 Mac `.mbox` 文件夹包）和含 `.eml` 的 `.zip`：`.pst` 要先转换；Thunderbird 本地的邮件文件没有扩展名，要先用插件导出成 `.eml`。
 
 ---
 

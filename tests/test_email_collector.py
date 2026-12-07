@@ -1388,6 +1388,35 @@ class TestEmailCollector(unittest.TestCase):
             self.assertEqual(data["count"], 1)
             self.assertEqual(data["failed"], [])
 
+    def test_31_import_local_zip_eml(self):
+        """import-local 支持直接读取网易网页端导出的含 .eml 的 .zip 包（并忽略非邮件 zip 与垃圾条目）。"""
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "exports")
+            os.makedirs(src, exist_ok=True)
+            with zipfile.ZipFile(os.path.join(src, "messages_package.zip"), "w") as zf:
+                zf.writestr("m1.eml", build_mail("手册", "A", "a@x.com", body_plain="看附件",
+                                                 attachments=[{"filename": "Manual.pdf", "data": b"%PDF-m1"}], msgid="z1@x"))
+                zf.writestr("sub/m2.eml", build_mail("订单", "B", "b@x.com", body_plain="PO",
+                                                     attachments=[{"filename": "PO_100.pdf", "data": b"%PDF-po"}], msgid="z2@x"))
+                zf.writestr("__MACOSX/._m1.eml", b"junk")
+            with zipfile.ZipFile(os.path.join(src, "other.zip"), "w") as zf:
+                zf.writestr("readme.txt", "not an email")
+
+            atts_dir = os.path.join(tmp, "附件")
+            manifest = os.path.join(tmp, "m.json")
+            res = run_cli([
+                "import-local", "--input", src, "--account", "网页导出zip",
+                "--only-docs", "--skip-transaction-docs",
+                "--save-attachments", atts_dir, "--save-manifest", manifest,
+            ])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(os.listdir(atts_dir), ["Manual.pdf"])
+            with open(manifest, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(data["count"], 2)
+            self.assertEqual(data["failed"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

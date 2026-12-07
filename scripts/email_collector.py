@@ -32,6 +32,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+import zipfile
 from datetime import datetime, timedelta
 from email import message_from_bytes
 from email.header import decode_header
@@ -2372,7 +2373,7 @@ def cmd_search(a) -> None:
 
 
 def _iter_local_messages(input_path: str):
-    """递归读取本地 .eml 文件、.mbox 文件及 Apple Mail 导出的 .mbox 文件夹包，逐封产出 (folder_label, uid, raw_bytes)。
+    """递归读取本地 .eml 文件、.mbox 文件、Apple Mail .mbox 文件夹包及含 .eml 的 .zip 包，逐封产出 (folder_label, uid, raw_bytes)。
 
     逐封读取，Google Takeout 这类几 GB 的 mbox 也不会一次性读进内存。
     """
@@ -2386,9 +2387,29 @@ def _iter_local_messages(input_path: str):
         finally:
             mbox.close()
 
+    def from_zip(path: str, label: str, prefix: str):
+        try:
+            with zipfile.ZipFile(path, "r") as zf:
+                idx = 0
+                for info in sorted(zf.infolist(), key=lambda item: item.filename):
+                    if info.is_dir():
+                        continue
+                    norm = info.filename.replace("\\", "/")
+                    parts = [part for part in norm.split("/") if part]
+                    if not parts or "__MACOSX" in parts or parts[-1].startswith("._") or parts[-1] == ".DS_Store":
+                        continue
+                    if norm.lower().endswith(".eml"):
+                        idx += 1
+                        yield label, "%s%d" % (prefix, idx), zf.read(info)
+        except zipfile.BadZipFile:
+            sys.stderr.write("⚠️ 跳过损坏的 ZIP：%s\n" % os.path.basename(path))
+
     if os.path.isfile(p):
-        if p.lower().endswith(".mbox"):
+        low_p = p.lower()
+        if low_p.endswith(".mbox"):
             yield from from_mbox(p, os.path.basename(p), "mbox-")
+        elif low_p.endswith(".zip"):
+            yield from from_zip(p, os.path.basename(p), "zip-")
         else:
             with open(p, "rb") as f:
                 yield "local", "eml-1", f.read()
@@ -2418,6 +2439,10 @@ def _iter_local_messages(input_path: str):
             elif low.endswith(".mbox") and os.path.isfile(full):
                 seq += 1
                 yield from from_mbox(full, folder_label + "/" + name, "mbox-%d-" % seq)
+            elif low.endswith(".zip") and os.path.isfile(full):
+                seq += 1
+                label = name if folder_label == "local" else (folder_label + "/" + name)
+                yield from from_zip(full, label, "zip-%d-" % seq)
             elif low == "mbox" and os.path.basename(root).lower().endswith(".mbox"):
                 seq += 1
                 yield from from_mbox(full, folder_label, "mbox-%d-" % seq)
@@ -2662,8 +2687,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--save-manifest", metavar="FILE", help="输出 manifest JSON 路径")
     p_search.add_argument("--resume", action="store_true", help="断点续传")
 
-    p_loc = sub.add_parser("import-local", help="离线导入 .eml 目录、.mbox 文件或 Apple Mail .mbox 包")
-    p_loc.add_argument("--input", required=True, help="本地 .eml 目录、.mbox 文件或 .mbox 文件夹包")
+    p_loc = sub.add_parser("import-local", help="离线导入 .eml 目录、.mbox 文件/Apple Mail 包或含 .eml 的 .zip")
+    p_loc.add_argument("--input", required=True, help="本地 .eml 目录、.mbox 文件、.mbox 文件夹包或含 .eml 的 .zip")
     p_loc.add_argument("--account", default="local-export", help="邮箱代号")
     p_loc.add_argument("--save-attachments", metavar="DIR", help="附件落盘目录")
     p_loc.add_argument("--save-bodies", metavar="DIR", help="正文 .md 落盘目录")

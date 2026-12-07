@@ -558,7 +558,7 @@
           <li><strong>网易邮箱大师电脑端（网易企业邮体验版/打不开 IMAP 首选）</strong>：直接用邮箱和密码默认登录（不用开 IMAP 也不用授权码）→ <code>Ctrl+A</code>（Mac 为 <code>Command+A</code>）全选 → 右键或顶部「更多 → 导出邮件」。</li>
           <li><strong>企业微信电脑端（腾讯企业邮）</strong>：进「邮件」多选 → 右键「导出邮件」或直接拖到桌面。</li>
           <li><strong>飞书桌面端</strong>：管理员开权限后，点头像 <code>设置 → 邮箱 → 邮件导出</code>，导成 <code>.mbox</code>。</li>
-          <li><strong>⚠️ 注意</strong>：阿里邮箱和腾讯企业邮的<strong>网页端</strong>普通账号只能一封一封下载，不支持整文件夹导出，请用上面任一桌面软件导出。导出文件放到 <code id="exportHintPath">D:\SEO-Runs\&lt;公司简称&gt;\导出邮件\&lt;邮箱代号&gt;\</code> 即可。</li>
+          <li><strong>⚠️ 注意</strong>：阿里邮箱和腾讯企业邮的<strong>网页端</strong>普通账号只能一封一封下载，不支持整文件夹导出，请用上面任一桌面软件导出。<br /><strong>怎么处理导出文件（一步到位）：</strong>把导出的 <code>.eml</code>、<code>.mbox</code> 或网易网页端下载的邮件 <code>.zip</code> 直接放进 <code id="exportHintPath">D:\SEO-Runs\&lt;公司简称&gt;\原始资料</code>（没有就新建一个），然后<strong>跳过第 2 步和第 4 步，直接跑【第 3 步】</strong>就能自动拆出附件、整理并打包。</li>
         </ul>
       </details>
     </section>
@@ -568,6 +568,7 @@
         <span class="pill">第 2 步</span>
         <h2>先看清单体检，再决定下载哪些文件</h2>
       </div>
+      <p style="margin-top:0;color:var(--text-secondary);font-size:14px"><em>（如果您第 1 步是自己导出的 <code>.eml</code> / <code>.mbox</code> / 邮件 <code>.zip</code> 并已放进 <code>原始资料</code>，可以<strong>直接跳过这一步</strong>，去跑【第 3 步】。）</em></p>
       <p>这样不会盲目下载一大堆无用的通知邮件和重复单据。先发下面这段话，让助手只列清单不下载：</p>
       <div class="prompt-box">
         <div class="prompt-bar"><span>复制发送给 WorkBuddy · 先列清单体检</span><button class="copy-btn" type="button">复制</button></div>
@@ -601,9 +602,9 @@
         <span class="pill">第 3 步</span>
         <h2>自动分类整理，打成不会乱码的压缩包</h2>
       </div>
-      <p>邮箱下载完成后，把下面这段话发给 WorkBuddy，自动分类整理并打包：</p>
+      <p>邮箱下载完成（或已把本地文件放进 <code>原始资料</code>）后，把下面这段话发给 WorkBuddy，自动分类整理并打包：</p>
       <div class="callout info" style="margin:0 0 12px">
-        <strong>💡 温馨提示：</strong>如果电脑本地还有其他产品资料（比如产品手册、规格书、画册、资质证书等），也可以在跑这一步之前一起<strong>复制</strong>到 <code id="localTipPath">D:\SEO-Runs\&lt;公司简称&gt;\原始资料</code> 里（没有就新建一个），和邮箱导出的内容一并整理打包发给我们。
+        <strong>💡 温馨提示：</strong>如果是本地导出的 <code>.eml</code> / <code>.mbox</code> / 邮件 <code>.zip</code>，或者电脑里还有其他产品资料（手册、规格书、画册、证书等），都可以在跑这一步之前一起<strong>复制</strong>到 <code id="localTipPath">D:\SEO-Runs\&lt;公司简称&gt;\原始资料</code> 里（没有就新建一个）——<strong>助手会自动把邮件里的正文和附件全拆出来</strong>，和本地资料一并整理打包发给我们。
       </div>
       <div class="prompt-box">
         <div class="prompt-bar"><span>复制发送给 WorkBuddy · 自动整理并打包</span><button class="copy-btn" type="button">复制</button></div>
@@ -640,6 +641,7 @@
         <h2>常见问题</h2>
       </div>
       <ul>
+        <li><strong>导出的 <code>.eml</code> 文件自带附件吗？</strong> 会！<code>.eml</code>（以及网易网页端导出的邮件 <code>.zip</code>）里已经打包了邮件正文和全部附件；直接放进 <code>原始资料</code> 跑【第 3 步】，助手会自动把里面的附件全部拆出来整理。</li>
         <li><strong>只看到最近 30 天邮件？</strong> 去网页版邮箱设置里，把 IMAP 收取范围从「最近 30 天」改成「全部」再让助手重连即可。</li>
         <li><strong>大邮箱中途断连了怎么办？</strong> 歇 5～10 分钟，直接对 WorkBuddy 说「<strong>接着上次继续跑</strong>」，它会接上进度，不会重复下载。</li>
         <li><strong>担心发票、合同、客户名单泄露？</strong> 本工具只在您自己电脑跑，下载和初筛都有单据过滤与隔离；最终入库前还要经过您的 <code>客户确认表.xlsx</code> 把关。</li>
@@ -737,7 +739,7 @@
           localTipPath.textContent = formatText("D:\\SEO-Runs\\<公司简称>\\原始资料");
         }
         if (exportHintPath) {
-          exportHintPath.textContent = formatText("D:\\SEO-Runs\\<公司简称>\\导出邮件\\<邮箱代号>\\");
+          exportHintPath.textContent = formatText("D:\\SEO-Runs\\<公司简称>\\原始资料");
         }
       }
 

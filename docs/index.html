@@ -725,9 +725,13 @@
             </tbody>
           </table>
         </div>
-        <p>把导出的 <code>.eml</code> 文件夹、<code>.mbox</code> 文件或 <strong>Mac 自带「邮件」导出的 <code>.mbox</code> 文件夹包</strong>放进下面的目录，取料时 AI 会用 <code>import-local</code> 自动一并导入：</p>
+        <p>导出后的文件（支持 <code>.eml</code>、<code>.mbox</code>、Mac <code>.mbox</code> 文件夹包，以及网易网页端导出的含 <code>.eml</code> 的 <code>.zip</code> 包）有两种放法：</p>
+        <ul>
+          <li><strong>一步到位（日常推荐）</strong>：直接放进 <code>D:\SEO-Runs\&lt;项目名&gt;\原始资料\</code>，直接跳到 <strong>3.2 初筛</strong> 即可——<code>prepare-seo-knowledge-materials</code> 会先自动拆出正文、附件和 <code>mail-manifest.json</code> 再分类。</li>
+          <li><strong>海量邮件需先用 A/B/C 档过滤、或要与在线邮箱合并</strong>：放进下面的 <code>导出邮件</code> 目录，在 3.1 里由 <code>import-local</code> 先过滤并合并清单：</li>
+        </ul>
         <div class="prompt-box">
-          <div class="prompt-bar"><span>导出文件放置目录（不要放进 原始资料 里面）</span><button class="copy-btn" type="button">复制</button></div>
+          <div class="prompt-bar"><span>仅在「需要先过滤或合并在线邮箱」时放入此目录（日常一步到位可直接放 原始资料）</span><button class="copy-btn" type="button">复制</button></div>
           <pre data-template="D:\SEO-Runs\&lt;项目名&gt;\导出邮件\&lt;邮箱代号&gt;\"></pre>
         </div>
       </section>
