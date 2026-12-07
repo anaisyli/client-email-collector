@@ -445,6 +445,18 @@ def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
             "notes": "管理员先在企业微信后台把成员加进 IMAP/SMTP 服务范围；本人开启 IMAP、生成「客户端专用密码」、"
                      "收取选项改为全部。境外用 hwimap.exmail.qq.com。",
         }
+    if "ym.163.com" in joined:
+        return {
+            "provider": "网易免费企业邮（ym.163.com）",
+            "imap_host": "imap.ym.163.com",
+            "imap_port": 993,
+            "route": "auth_code",
+            "card": "卡片 5 · 网易企业邮箱（含免费版 ym.163.com）",
+            "manual_host_required": True,
+            "notes": "免费企业邮服务器是 imap.ym.163.com:993（非 imaphz.qiye.163.com），后台无协议总开关；"
+                     "自 2024 年起免费版第三方客户端常仅能同步近 30 天，若拉不到历史邮件或报 LOGIN.PERMDENY，"
+                     "请直接用网易邮箱大师电脑端（专有协议，无需开 IMAP）或网页端批量导出 .eml 后走 import-local。",
+        }
     if "qiye163mx" in joined or "netease" in joined or "qiye.163.com" in joined:
         return {
             "provider": "网易企业邮箱",
@@ -453,7 +465,9 @@ def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
             "route": "auth_code",
             "card": "卡片 5 · 网易企业邮箱",
             "manual_host_required": True,
-            "notes": "服务器是 imaphz.qiye.163.com；在「设置 → 账户与安全 → 客户端设置」生成客户端授权码，收取范围默认近 30 天要改成全部。",
+            "notes": "服务器是 imaphz.qiye.163.com；在「设置 → 账户与安全 → 客户端设置」生成客户端授权码，收取范围默认近 30 天要改成全部。"
+                     "若为体验版或高级安全模式导致管理员无法放开 IMAP 并报 LOGIN.PERMDENY，无需再换授权码，"
+                     "直接用网易邮箱大师电脑端（专有协议，无需开 IMAP）批量导出 .eml 后走 import-local。",
         }
     if "protection.outlook.com" in joined:
         return {

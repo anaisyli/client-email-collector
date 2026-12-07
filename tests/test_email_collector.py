@@ -1090,6 +1090,7 @@ class TestEmailCollector(unittest.TestCase):
         """识别表关键地址与官方文档一致。"""
         cases = {
             ("a@company.com", ("qiye163mx01.mxmail.netease.com",)): "imaphz.qiye.163.com",
+            ("a@company.com", ("mx.ym.163.com",)): "imap.ym.163.com",
             ("a@vip.126.com", ()): "imap.vip.126.com",
             ("a@188.com", ()): "imap.188.com",
             ("a@company.com", ("mx1.qiye.aliyun.com",)): "imap.qiye.aliyun.com",
