@@ -872,7 +872,7 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成，并顺手加 
           WorkBuddy 等模型在自动初筛时<strong>存在分类误判风险</strong>——可能把未经授权、含商业机密/财务/客户隐私或实际不允许带离现场的文件，误分进 <code>A-原文保留/</code>、<code>B-待清理/</code> 或 <code>D-待定/</code>。<code>verify_package.py</code> 通过只代表格式合规，<strong>不代表所有文件都经过客户授权可以带出</strong>。
         </div>
         <ol>
-          <li><strong>向客户说明 E 类原件的用途（可按需清除）</strong>：E 类里的文件<strong>都不会进知识库</strong>，其中特别私密的<strong>财务、合同、账户、客户名单类默认本来就没有复制进初筛包</strong>（只留了文件名登记）。现在包里暂时保留其余 E 类原件，是<strong>怕模型判断失误把有用的资料误排了，方便回头捞回来</strong>；客户可以看一眼，觉得里面确实有不适合带走的文件，直接剔除后再带走（如整类都不想带，重建时加 <code>--omit-e-files</code>）。</li>
+          <li><strong>向客户说明 E 类原件的用途（可按需清除）</strong>：E 类里的文件<strong>都不会进知识库</strong>，其中特别私密的<strong>财务、合同、账户、客户名单类默认本来就没有复制进初筛包</strong>（只做了文件名登记，可在 <code>客户确认表.xlsx</code> 的第二个工作表「没有带走的文件」里查看核对）。现在包里暂时保留其余 E 类原件，是<strong>怕模型判断失误把有用的资料误排了，方便回头捞回来</strong>；客户可以看一眼，觉得里面确实有不适合带走的文件，直接剔除后再带走（如整类都不想带，重建时加 <code>--omit-e-files</code>）。</li>
           <li><strong>向客户说明 C 类原件的用途（可按需清除，只留知识点）</strong>：C 类真正有用、会进知识库的是<strong>提取出来的知识点</strong>（<code>C-知识点/knowledge-points.jsonl</code>）。<code>C-知识点/来源文件/</code> 里的原始文件<strong>不会进知识库</strong>，只是留一个备份，方便后面调用知识点发现疑问时能回查是否准确；如果客户觉得原件不合适带出，也完全可以删掉/不带走，只保留知识点文件（重建时加 <code>--omit-c-sources</code>；E/C 一起不带用 <code>--omit-ec-sources</code>）。</li>
           <li><strong>A / B / D 类文件请客户逐类检查（防模型误判）</strong>：打开 <code>00_总清单.md</code>、<code>原目录对照.md</code> 以及 <code>A-原文保留/</code>、<code>B-待清理/</code>、<code>D-待定/</code> 文件夹，请客户看一下<strong>有没有 WorkBuddy 分类错、实际上不能留下或不允许带走的内容</strong>（重点留意合同、发票/水单、报关单、客户名单、底价表、客户专属图纸、内部敏感沟通）。</li>
           <li><strong>发现不能带走的文件，用脚本清包重建（不要手工删文件，手工删会导致校验失败）</strong>：把客户指出的文件名或相对路径（如 <code>销售/报价单.xlsx</code>）发给 AI，按需使用下方指令重建并重新打 zip：</li>
