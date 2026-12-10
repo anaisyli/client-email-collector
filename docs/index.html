@@ -568,8 +568,9 @@
         <li><a href="#step3-1" class="toc-sub">3.1 取料（先列清单）</a></li>
         <li><a href="#step3-1b" class="toc-sub">3.1b 本地/WhatsApp资料</a></li>
         <li><a href="#step3-2" class="toc-sub">3.2 统一初筛</a></li>
-        <li><a href="#step3-3" class="toc-sub">3.3 交付 02_初筛包</a></li>
-        <li><a href="#wrapup">现场收尾（清码 + B/D类）</a></li>
+        <li><a href="#step3-3" class="toc-sub">3.3 带离前客户复核与清包</a></li>
+        <li><a href="#step3-4" class="toc-sub">3.4 交付 02_初筛包</a></li>
+        <li><a href="#wrapup">现场收尾（清码 + 禁带处理）</a></li>
         <li><a href="#confirm">客户确认最后一关</a></li>
       </ul>
     </aside>
@@ -621,14 +622,15 @@
         </div>
         <div class="progress-wrap">
           <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-          <span class="progress-text" id="progressText">0 / 6 完成</span>
+          <span class="progress-text" id="progressText">0 / 7 完成</span>
         </div>
         <ul class="checklist" id="checklistItems">
           <li><label><input type="checkbox" data-check="c1" /><span>第 1 步：两个技能（<strong>client-email-collector</strong> + <strong>prepare-seo-knowledge-materials</strong>）装好可用</span></label></li>
           <li><label><input type="checkbox" data-check="c2" /><span>第 2 步：去前预检完成；已接好客户邮箱（授权码或放到 <code>导出邮件\</code>），试连已查过最早可见日期</span></label></li>
-          <li><label><input type="checkbox" data-check="c3" /><span>第 3 步：3.1 先列清单 → 你确认 → 落盘并合并总 <code>mail-manifest.json</code> → 3.2 初筛 → <strong>校验通过</strong> → 拿走 <code>02_初筛包</code></span></label></li>
+          <li><label><input type="checkbox" data-check="c3" /><span>第 3 步：3.1 先列清单 → 你确认 → 落盘并合并总 <code>mail-manifest.json</code> → 3.2 初筛 → <strong>校验通过</strong></span></label></li>
+          <li><label><input type="checkbox" data-check="c3b" /><span><strong>带离前必做（防误判）</strong>：请客户当面检查 <code>02_初筛包</code>（核对 A/B/D 有无 WorkBuddy 分类错、实际不能带走的文件；按需用 <code>--omit-ec-sources</code> 清除 E/C 原件，保留 C 类知识点；发现禁带文件用 <code>--withhold</code> 重建并通过校验）→ 再拿走交付包</span></label></li>
           <li><label><input type="checkbox" data-check="c4" /><span>收尾：<strong>清空本机保存的客户授权码</strong></span></label></li>
-          <li><label><input type="checkbox" data-check="c5" /><span>收尾：B / D 类<strong>带回处理</strong>（不让带的用 <code>--withhold</code> 留在现场）</span></label></li>
+          <li><label><input type="checkbox" data-check="c5" /><span>收尾：B / D 类<strong>带回处理</strong>（经客户确认允许带走的前提下；不让带的用 <code>--withhold</code> 留在现场）</span></label></li>
           <li><label><input type="checkbox" data-check="c6" /><span>收尾：把 <code>客户确认表.xlsx</code> 发给客户，<strong>收回后才入库</strong></span></label></li>
         </ul>
 
@@ -864,8 +866,32 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成，并顺手加 
           <strong>⚠️ 「我确认……范围仅限本次提供的资料」这句不能省</strong>——范围确认是硬门槛，缺这句技能会在读正文前直接停下。
         </div>
 
-        <h3 id="step3-3">3.3 交付：拿走 <code>02_初筛包</code>（跨系统发包请用 <code>--zip</code>）</h3>
-        <p>交付前先确认 <code>审计记录\校验结果.json</code> 里 <code>verified</code> 是 <code>true</code>。<strong><code>02_初筛包</code> 是内部资料，不要整包直接转发给客户</strong>；<code>原始资料/</code> 客户不在意可拷走留档，在意则不拷，且绝不能直接当知识库喂进去。</p>
+        <h3 id="step3-3">3.3 带离前必做：人工复核与客户清包（防 WorkBuddy 模型误判）</h3>
+        <div class="callout danger">
+          <strong>⚠️ 严禁跳过人工复核直接拷包带走！</strong><br />
+          WorkBuddy 等模型在自动初筛时<strong>存在分类误判风险</strong>——可能把未经授权、含商业机密/财务/客户隐私或实际不允许带离现场的文件，误分进 <code>A-原文保留/</code>、<code>B-待清理/</code> 或 <code>D-待定/</code>。<code>verify_package.py</code> 通过只代表格式合规，<strong>不代表所有文件都经过客户授权可以带出</strong>。
+        </div>
+        <ol>
+          <li><strong>E 类原文件 &amp; C 类原文件可直接清除/不带出</strong>：<code>E-排除/</code> 原件和 <code>C-知识点/来源文件/</code> 原件无需带回公司；<strong>C 类保留提取好的知识点</strong>（<code>knowledge-points.jsonl</code> 与清单），E 类保留清单记录即可。重建时加 <code>--omit-ec-sources</code> 即可干净省略且仍通过校验。</li>
+          <li><strong>A / B / D 类及其他将带离的文件必须请客户逐类检查</strong>：打开 <code>00_总清单.md</code>、<code>原目录对照.md</code> 以及 <code>A-原文保留/</code>、<code>B-待清理/</code>、<code>D-待定/</code> 文件夹，请客户核对<strong>有没有 WorkBuddy 分类错、实际上不能带走或未经授权的文件</strong>（重点留意合同、发票/水单、客户名单、底价表、客户专属图纸、内部敏感沟通）。</li>
+          <li><strong>发现不能带走的文件，用脚本清包重建（不要手工删文件，手工删会导致校验失败）</strong>：把客户指出的文件名或相对路径（如 <code>销售/报价单.xlsx</code>）发给 AI，使用下方指令重建并重新打 zip：</li>
+        </ol>
+        <div class="prompt-box">
+          <div class="prompt-bar"><span>复制发送 · 3.3 带离前清包重建（清除 E/C 原件 + 剔除客户禁带文件）</span><button class="copy-btn" type="button">复制</button></div>
+          <pre data-template="请用 prepare-seo-knowledge-materials 重新打包交付版初筛包（只重建，不重新初筛，不修改源文件）：
+1. 把下面客户不允许带走的文件写成 D:\SEO-Runs\&lt;项目名&gt;\_working\withhold.txt（一行一个；如没有额外剔除文件可不传 --withhold）：
+   - &lt;文件名或相对路径 1&gt;
+   - &lt;文件名或相对路径 2&gt;
+2. 运行 build_package.py 重建到新的空目录 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包_交付版，传入：
+   --omit-ec-sources（不复制 E 类原件和 C 类来源原件，只保留清单和 C 类知识点）
+   --withhold D:\SEO-Runs\&lt;项目名&gt;\_working\withhold.txt（如有）
+   以及原初筛的 --inventory、--triage、--knowledge-points、--company 参数；
+3. 运行 verify_package.py 校验 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包_交付版 并加 --zip 生成 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包_交付版.zip。
+确认 &quot;verified&quot;: true 后，汇报已清除的 E/C 原件数、已剔除的客户禁带文件数和最终 zip 路径。"></pre>
+        </div>
+
+        <h3 id="step3-4">3.4 交付：拿走经客户复核的 <code>02_初筛包</code>（跨系统发包请用 <code>--zip</code>）</h3>
+        <p>完成 3.3 客户现场复核与清包，并确认 <code>审计记录\校验结果.json</code> 里 <code>verified</code> 为 <code>true</code> 后再带离现场。<strong><code>02_初筛包</code> 是内部资料，不要整包直接转发给客户</strong>；<code>原始资料/</code> 客户不在意可拷走留档，在意则不拷，且绝不能直接当知识库喂进去。</p>
         <div class="callout warn">
           <strong>MacBook 发给 Windows 同事时，千万不要用苹果右键自带的「压缩」</strong>（否则 Windows 解压会中文乱码、漏文件、还夹带 <code>__MACOSX</code> 垃圾文件）。直接发上面 <code>--zip</code> 打好的 <code>02_初筛包.zip</code>；如果当时忘了打包，发下面这句补打即可：
         </div>
@@ -903,16 +929,16 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成，并顺手加 
           <pre data-template="这个客户的邮箱已经全部取完了，请用 client-email-collector 运行 config clear-all --yes 清空本机保存的客户授权码。"></pre>
         </div>
 
-        <h3>2. B / D 类带回处理（不要在客户现场清）</h3>
-        <p>现场只做「取料 → 初筛 → 打包带走」。B / D 类耗时长、token 消耗大，且需要知识库运营专人判断边界：</p>
+        <h3>2. 带离前的 B / D 类与误判文件处理（不要在客户现场清洗）</h3>
+        <p>现场只做「取料 → 初筛 → 客户复核清包 → 打包带走」。B / D 类耗时长、token 消耗大，且需要知识库运营专人判断边界，但带离前必须经客户检查确认：</p>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>客户态度</th><th>怎么做</th></tr>
+              <tr><th>客户复核结果</th><th>怎么做</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>允许带走</strong></td><td>随 <code>02_初筛包</code> 一起带回公司，由知识库运营人员专门清洗</td></tr>
-              <tr><td><strong>有些文件不让带走</strong></td><td>把文件名写进文本文件（一行一个），让 agent 用 <code>--withhold</code> 重建到新空目录，确认表第二页会列出它们（<strong>不要手工删包里的文件，校验会失败</strong>）</td></tr>
+              <tr><td><strong>确认允许带走</strong></td><td>随复核后的初筛包一起带回公司，由知识库运营人员专门清洗；E 类和 C 类原件用 <code>--omit-ec-sources</code> 留在现场即可（保留 C 类知识点）</td></tr>
+              <tr><td><strong>A / B / D 里有误判或不允许带走的文件</strong></td><td>把文件名或相对路径（如 <code>销售/报价单.xlsx</code>）一行一个写进文本文件，按 3.3 的清包指令用 <code>--withhold</code> + <code>--omit-ec-sources</code> 重建到新空目录并重新校验，确认表第二页会列出所有未带走的文件（<strong>不要手工删包里的文件，校验会失败</strong>）</td></tr>
             </tbody>
           </table>
         </div>

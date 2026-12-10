@@ -509,7 +509,7 @@
         <li><label><input type="checkbox" data-check="k0" /><span>准备：装好 WorkBuddy 整理工具（首次做 1 次）</span></label></li>
         <li><label><input type="checkbox" data-check="k1" /><span>第 1 步：接好邮箱（授权码或本地导出文件）</span></label></li>
         <li><label><input type="checkbox" data-check="k2" /><span>第 2 步：看完清单体检，选好方案完成下载</span></label></li>
-        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：生成 <code>02_初筛包.zip</code> 并发给我们</span></label></li>
+        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：生成并自查 <code>02_初筛包.zip</code> 后发给我们</span></label></li>
         <li><label><input type="checkbox" data-check="k4" /><span>第 4 步：清空临时授权码</span></label></li>
       </ul>
     </section>
@@ -618,8 +618,23 @@
 请不要修改我的任何源文件，也不用访问外网补充资料；生成后把 zip 文件路径和「客户确认表」里的条数发给我。"></pre>
       </div>
       <div class="callout warn">
-        <strong>整理完后怎么发给我们？</strong><br />
-        请把助手生成的 <strong><code>02_初筛包.zip</code></strong> 直接发给我们（苹果 Mac 电脑千万不要自己右键「压缩」，用它生成的这个 zip 就完全不会乱码）。包里面的 <code>客户确认表.xlsx</code> 列出了一些需要您核对的地方，您有空时在「您的选择」一列选好 <strong>保留 / 不用 / 需要修改</strong> 发回给我们就行。
+        <strong>发给我们之前，请花 1 分钟快速自查（防 AI 误判）</strong><br />
+        AI 自动分类偶尔可能出现误判（例如把不想外发的内部文件错分进保留文件夹）。发包前建议您先扫一眼 <code>02_初筛包</code>：<br />
+        1. <strong><code>E-排除</code> 和 <code>C-知识点/来源文件</code> 里的原件不需要发给我们</strong>（C 类只留提取好的知识点 <code>knowledge-points.jsonl</code> 就好）；<br />
+        2. <strong>快速看一眼 <code>A-原文保留</code>、<code>B-待清理</code>、<code>D-待定</code> 里的文件名</strong>，确认没有 WorkBuddy 分类错、您不想外发的敏感或未授权文件；<br />
+        3. 如需去掉 E/C 原件或剔除不想发出的文件，<strong>不要手工直接删文件夹里的文件</strong>，复制下面这句让 WorkBuddy 重新打包即可：
+      </div>
+      <div class="prompt-box">
+        <div class="prompt-bar"><span>可选 · 剔除不想发出的文件并去掉 E/C 原件（重新打防乱码 zip）</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="请用 prepare-seo-knowledge-materials 把 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包 重新打包成交付版（不重新初筛、不修改源文件）：
+1. 不要打包 E 类原件和 C 类来源原件，只保留清单和 C 类知识点（传 --omit-ec-sources）；
+2. 把下面这些我不想发出的文件一并剔除（写进 --withhold，如没有可删掉下面几行）：
+   - &lt;不想发出的文件名或相对路径&gt;
+3. 输出到新的空目录 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包_交付版，校验通过并生成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包_交付版.zip 后把路径发给我。"></pre>
+      </div>
+      <div class="callout info" style="margin-bottom:0">
+        <strong>确认无误后怎么发给我们？</strong><br />
+        请把助手生成的 <strong><code>02_初筛包.zip</code></strong>（或清包后的 <strong><code>02_初筛包_交付版.zip</code></strong>）直接发给我们（苹果 Mac 电脑千万不要自己右键「压缩」，用它生成的这个 zip 就完全不会乱码）。包里面的 <code>客户确认表.xlsx</code> 列出了一些需要您核对的地方，您有空时在「您的选择」一列选好 <strong>保留 / 不用 / 需要修改</strong> 发回给我们就行。
       </div>
     </section>
 
