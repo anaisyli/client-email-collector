@@ -509,7 +509,7 @@
         <li><label><input type="checkbox" data-check="k0" /><span>准备：装好 WorkBuddy 整理工具（首次做 1 次）</span></label></li>
         <li><label><input type="checkbox" data-check="k1" /><span>第 1 步：接好邮箱（授权码或本地导出文件）</span></label></li>
         <li><label><input type="checkbox" data-check="k2" /><span>第 2 步：看完清单体检，选好方案完成下载</span></label></li>
-        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：生成并自查 <code>02_初筛包.zip</code> 后发给我们</span></label></li>
+        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：自动分类 → 打开文件夹检查（不想要的直接删）→ 打包成 <code>02_初筛包.zip</code> 发给我们</span></label></li>
         <li><label><input type="checkbox" data-check="k4" /><span>第 4 步：清空临时授权码</span></label></li>
       </ul>
     </section>
@@ -600,43 +600,42 @@
     <section class="card">
       <div class="step-head">
         <span class="pill">第 3 步</span>
-        <h2>自动分类整理，打成不会乱码的压缩包</h2>
+        <h2>自动分类整理 → 检查删掉不需要的 → 打包发送</h2>
       </div>
-      <p>邮箱下载完成（或已把本地文件放进 <code>原始资料</code>）后，把下面这段话发给 WorkBuddy，自动分类整理并打包：</p>
+      <p><strong>第一步：先分类整理出 <code>02_初筛包</code> 文件夹（先不打包成 zip，方便您直接打开看）。</strong>把下面这段话发给 WorkBuddy：</p>
       <div class="callout info" style="margin:0 0 12px">
-        <strong>💡 温馨提示：</strong>如果是本地导出的 <code>.eml</code> / <code>.mbox</code> / 邮件 <code>.zip</code>，或者电脑里还有其他产品资料（手册、规格书、画册、证书等），都可以在跑这一步之前一起<strong>复制</strong>到 <code id="localTipPath">D:\SEO-Runs\&lt;公司简称&gt;\原始资料</code> 里（没有就新建一个）——<strong>助手会自动把邮件里的正文和附件全拆出来</strong>，和本地资料一并整理打包发给我们。
+        <strong>💡 温馨提示：</strong>如果是本地导出的 <code>.eml</code> / <code>.mbox</code> / 邮件 <code>.zip</code>，或者电脑里还有其他产品资料（手册、规格书、画册、证书等），都可以在跑这一步之前一起<strong>复制</strong>到 <code id="localTipPath">D:\SEO-Runs\&lt;公司简称&gt;\原始资料</code> 里（没有就新建一个）——<strong>助手会自动把邮件里的正文和附件全拆出来</strong>，和本地资料一并整理。
       </div>
       <div class="prompt-box">
-        <div class="prompt-bar"><span>复制发送给 WorkBuddy · 自动整理并打包</span><button class="copy-btn" type="button">复制</button></div>
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy · ① 先整理出文件夹（暂不打包 zip）</span><button class="copy-btn" type="button">复制</button></div>
         <pre data-template="请用 prepare-seo-knowledge-materials 帮我整理 D:\SEO-Runs\&lt;公司简称&gt;\原始资料。
 
 我确认，这批资料可以用于本次知识库初筛，范围仅限本次提供的资料。
 
 公司名称：&lt;贵司名称&gt;。
-整理结果输出到 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包，并请帮我生成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包.zip；
+整理结果输出到 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包（这一步先不要打包成 zip，等我检查完文件夹再打包）；
 如果目录里有 mail-manifest.json，请一并用于关联附件。
-请不要修改我的任何源文件，也不用访问外网补充资料；生成后把 zip 文件路径和「客户确认表」里的条数发给我。"></pre>
+请不要修改我的任何源文件，也不用访问外网补充资料；整理完后把 02_初筛包 的文件夹位置发给我。"></pre>
       </div>
+
       <div class="callout warn">
-        <strong>发给我们之前，建议花 1 分钟快速看一眼 <code>02_初筛包</code>（防 AI 误判）</strong><br />
-        AI 自动分类偶尔可能出现误判，发包前您可按下面说明检查一遍：<br />
-        1. <strong><code>E-排除</code> 文件夹</strong>：这里面的文件<strong>都不会进知识库</strong>，而且特别私密的<strong>财务、合同、账户、客户名单类默认本来就没放进包里</strong>（没进初筛包的文件清单都列在 <code>客户确认表.xlsx</code> 的第二个工作表「没有带走的文件」里，方便您随时核对）。暂时留着其余 E 类文件，是怕 AI 判断错把有用资料误排了、方便回头捞回；您可以看一眼，觉得确实不适合带走的直接剔除即可。<br />
-        2. <strong><code>C-知识点/来源文件</code></strong>：C 类真正有用的是<strong>提取出来的知识点</strong>（<code>knowledge-points.jsonl</code>）；原文件<strong>不会进知识库</strong>，保留它只是为了留一份备份，方便后面调用知识点发现疑问时能回查是否准确。如果您觉得原件不适合发给我们，也完全可以删掉/不打包，只留知识点文件。<br />
-        3. <strong><code>A-原文保留</code>、<code>B-待清理</code>、<code>D-待定</code></strong>：也请快速扫一眼文件名，确认没有 WorkBuddy 分类错、您不想留下或外发的内容。<br />
-        4. 如需剔除某些文件或去掉 E/C 原件，<strong>不要手工直接删文件夹里的文件</strong>，复制下面这句让 WorkBuddy 重新打包即可：
+        <strong>第二步：打开 <code>02_初筛包</code> 文件夹看一眼，不想要的直接删掉就行！</strong><br />
+        AI 自动分类偶尔会有误判，打包前请花 1 分钟快速检查一下文件夹里的内容，<strong>看到任何不想给我们的文件，直接在电脑文件夹里选中删除即可</strong>：<br />
+        1. <strong><code>A-原文保留</code>、<code>B-待清理</code>、<code>D-待定</code></strong>：这些是准备带回去整理知识库的文件，请快速扫一眼文件名，有 AI 分类错或您不想外发的，直接删掉。<br />
+        2. <strong><code>E-排除</code></strong>：这里面的文件<strong>都不会进知识库</strong>；特别私密的<strong>财务、合同、账户、客户名单类默认本来就没放进包里</strong>（没进包的文件清单列在 <code>客户确认表.xlsx</code> 的第二个工作表「没有带走的文件」里，方便您核对）。暂时留着其余 E 类文件，只是怕 AI 判错把有用的资料误排了、方便回头捞回；您觉得不适合带走的直接删掉就好。<br />
+        3. <strong><code>C-知识点/来源文件</code></strong>：C 类真正有用的是提取出来的<strong>知识点</strong>；<code>来源文件</code> 里的原件<strong>不会进知识库</strong>，只是留作以后发现知识点有疑问时回查准确性的备份。如果您觉得原件不适合发给我们，直接把 <code>来源文件</code> 里的文件（或整个文件夹）删掉就好，只留知识点即可。<br />
+        4. <strong><code>客户确认表.xlsx</code></strong>：里面列出了一些待确认的问题，<strong>现在有空可以直接填；暂时没时间也没关系</strong>，后面我们正式建知识库时，会结合所有文件统一再问您一遍。
       </div>
+
+      <p><strong>第三步：检查完（无论删没删文件），发下面这句，助手会自动记录您删掉的文件并打成不会乱码的 zip：</strong></p>
       <div class="prompt-box">
-        <div class="prompt-bar"><span>可选 · 剔除不想发出的文件（或按需去掉 E/C 原件）并重新打 zip</span><button class="copy-btn" type="button">复制</button></div>
-        <pre data-template="请用 prepare-seo-knowledge-materials 把 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包 重新打包成交付版（不重新初筛、不修改源文件）：
-1. 把下面这些我不想发出的文件剔除（写进 --withhold，如没有可删掉下面几行）：
-   - &lt;不想发出的文件名或相对路径&gt;
-2. 如我不想打包 E 类原件或 C 类来源原件，请按需加上 --omit-e-files / --omit-c-sources / --omit-ec-sources（保留清单和 C 类知识点；如不需要去掉可删掉本条）；
-3. 输出到新的空目录 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包_交付版，校验通过并生成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包_交付版.zip 后把路径发给我。"></pre>
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy · ② 记录删掉的文件并打包成 zip</span><button class="copy-btn" type="button">复制</button></div>
+        <pre data-template="我已经检查完 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包 里的文件了（不想要的已经直接删掉了）。
+请用 prepare-seo-knowledge-materials 的 finalize_package.py 自动记录我删掉的文件、同步更新清单和确认表，校验通过后打包成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包.zip，把 zip 文件位置发给我。"></pre>
       </div>
       <div class="callout info" style="margin-bottom:0">
-        <strong>确认无误后怎么发给我们？</strong><br />
-        请把助手生成的 <strong><code>02_初筛包.zip</code></strong>（或清包后的 <strong><code>02_初筛包_交付版.zip</code></strong>）直接发给我们（苹果 Mac 电脑千万不要自己右键「压缩」，用它生成的这个 zip 就完全不会乱码）。<br />
-        包里的 <code>客户确认表.xlsx</code> 列出了一些需要您核对的问题，您<strong>现在有空可以直接填好</strong>；如果<strong>暂时没时间也没关系</strong>，后面我们正式建立知识库时，也会结合所有文件统一再发一次完整清单请您一起确认。
+        <strong>怎么发给我们？</strong><br />
+        把助手最后生成的 <strong><code>02_初筛包.zip</code></strong> 直接发给我们即可（苹果 Mac 电脑千万不要自己右键「压缩」，用助手生成的这个 zip 就完全不会乱码）。
       </div>
     </section>
 
