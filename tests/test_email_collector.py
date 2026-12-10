@@ -1417,6 +1417,86 @@ class TestEmailCollector(unittest.TestCase):
             self.assertEqual(data["count"], 2)
             self.assertEqual(data["failed"], [])
 
+    def test_32_content_fingerprint_and_context_filter_block_arbitrary_filenames(self):
+        """无视千奇百怪的文件名：内存内容指纹拦截报关单/发票，且不误杀产品规格表；同时支持邮件主题/发件人上下文拦截。"""
+        import zipfile
+
+        def make_xlsx(cells: list[str]) -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                shared = "".join(f"<si><t>{c}</t></si>" for c in cells)
+                zf.writestr(
+                    "xl/sharedStrings.xml",
+                    f'<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{shared}</sst>',
+                )
+                zf.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>',
+                )
+            return buf.getvalue()
+
+        customs_xlsx = make_xlsx([
+            "中华人民共和国海关出口货物报关单",
+            "境内发货人",
+            "境外收货人",
+            "合同协议号",
+            "RFX-2022-V17",
+            "单价/总价/币制",
+            "12.800",
+        ])
+        specs_xlsx = make_xlsx([
+            "产品规格参数表",
+            "洗衣凝珠",
+            "单颗克重 15g",
+            "包装方式 塑料桶",
+        ])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "emls")
+            os.makedirs(src, exist_ok=True)
+            # 1. 文件名和邮件主题都完全看不出是报关单，全靠内容指纹拦截
+            m1 = build_mail(
+                "RFX-2022-V17 资料", "业务员", "sales@example.com", body_plain="见附件",
+                attachments=[
+                    {"filename": "RFX-2022-V17.xlsx", "data": customs_xlsx},
+                    {"filename": "产品参数2026.xlsx", "data": specs_xlsx},
+                ],
+                msgid="fp1@x",
+            )
+            # 2. 邮件主题明确是清关资料，附件名是纯数字，靠上下文拦截；但同行技术手册不被误杀
+            m2 = build_mail(
+                "LA 清关资料请查收", "货代", "shipping@forwarder.com", body_plain="请核对",
+                attachments=[
+                    {"filename": "20261210.pdf", "data": b"%PDF-1.4 scanned"},
+                    {"filename": "Product_Manual.pdf", "data": b"%PDF-1.4 manual"},
+                ],
+                msgid="fp2@x",
+            )
+            with open(os.path.join(src, "m1.eml"), "wb") as f:
+                f.write(m1)
+            with open(os.path.join(src, "m2.eml"), "wb") as f:
+                f.write(m2)
+
+            atts_dir = os.path.join(tmp, "附件")
+            manifest = os.path.join(tmp, "m.json")
+            res = run_cli([
+                "import-local", "--input", src, "--account", "指纹测试",
+                "--only-docs", "--skip-transaction-docs",
+                "--save-attachments", atts_dir, "--save-manifest", manifest,
+            ])
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(sorted(os.listdir(atts_dir)), ["Product_Manual.pdf", "产品参数2026.xlsx"])
+            with open(manifest, encoding="utf-8") as f:
+                data = json.load(f)
+            skipped = {
+                a["filename"]: a["skipped"]
+                for r in data["results"]
+                for a in r["attachments"]
+                if a.get("skipped")
+            }
+            self.assertEqual(skipped.get("RFX-2022-V17.xlsx"), "content_transaction_doc")
+            self.assertEqual(skipped.get("20261210.pdf"), "transaction_context")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -618,23 +618,25 @@
 请不要修改我的任何源文件，也不用访问外网补充资料；生成后把 zip 文件路径和「客户确认表」里的条数发给我。"></pre>
       </div>
       <div class="callout warn">
-        <strong>发给我们之前，请花 1 分钟快速自查（防 AI 误判）</strong><br />
-        AI 自动分类偶尔可能出现误判（例如把不想外发的内部文件错分进保留文件夹）。发包前建议您先扫一眼 <code>02_初筛包</code>：<br />
-        1. <strong><code>E-排除</code> 和 <code>C-知识点/来源文件</code> 里的原件不需要发给我们</strong>（C 类只留提取好的知识点 <code>knowledge-points.jsonl</code> 就好）；<br />
-        2. <strong>快速看一眼 <code>A-原文保留</code>、<code>B-待清理</code>、<code>D-待定</code> 里的文件名</strong>，确认没有 WorkBuddy 分类错、您不想外发的敏感或未授权文件；<br />
-        3. 如需去掉 E/C 原件或剔除不想发出的文件，<strong>不要手工直接删文件夹里的文件</strong>，复制下面这句让 WorkBuddy 重新打包即可：
+        <strong>发给我们之前，建议花 1 分钟快速看一眼 <code>02_初筛包</code>（防 AI 误判）</strong><br />
+        AI 自动分类偶尔可能出现误判，发包前您可按下面说明检查一遍：<br />
+        1. <strong><code>E-排除</code> 文件夹</strong>：这里面的文件<strong>都不会进知识库</strong>，而且特别私密的<strong>财务、合同、账户、客户名单类默认本来就没放进包里</strong>。暂时留着其余 E 类文件，是怕 AI 判断错把有用资料误排了、方便回头捞回；您可以看一眼，觉得确实不适合带走的直接剔除即可。<br />
+        2. <strong><code>C-知识点/来源文件</code></strong>：C 类真正有用的是<strong>提取出来的知识点</strong>（<code>knowledge-points.jsonl</code>）；原文件<strong>不会进知识库</strong>，保留它只是为了留一份备份，方便后面调用知识点发现疑问时能回查是否准确。如果您觉得原件不适合发给我们，也完全可以删掉/不打包，只留知识点文件。<br />
+        3. <strong><code>A-原文保留</code>、<code>B-待清理</code>、<code>D-待定</code></strong>：也请快速扫一眼文件名，确认没有 WorkBuddy 分类错、您不想留下或外发的内容。<br />
+        4. 如需剔除某些文件或去掉 E/C 原件，<strong>不要手工直接删文件夹里的文件</strong>，复制下面这句让 WorkBuddy 重新打包即可：
       </div>
       <div class="prompt-box">
-        <div class="prompt-bar"><span>可选 · 剔除不想发出的文件并去掉 E/C 原件（重新打防乱码 zip）</span><button class="copy-btn" type="button">复制</button></div>
+        <div class="prompt-bar"><span>可选 · 剔除不想发出的文件（或按需去掉 E/C 原件）并重新打 zip</span><button class="copy-btn" type="button">复制</button></div>
         <pre data-template="请用 prepare-seo-knowledge-materials 把 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包 重新打包成交付版（不重新初筛、不修改源文件）：
-1. 不要打包 E 类原件和 C 类来源原件，只保留清单和 C 类知识点（传 --omit-ec-sources）；
-2. 把下面这些我不想发出的文件一并剔除（写进 --withhold，如没有可删掉下面几行）：
+1. 把下面这些我不想发出的文件剔除（写进 --withhold，如没有可删掉下面几行）：
    - &lt;不想发出的文件名或相对路径&gt;
+2. 如我不想打包 E 类原件或 C 类来源原件，请按需加上 --omit-e-files / --omit-c-sources / --omit-ec-sources（保留清单和 C 类知识点；如不需要去掉可删掉本条）；
 3. 输出到新的空目录 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包_交付版，校验通过并生成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包_交付版.zip 后把路径发给我。"></pre>
       </div>
       <div class="callout info" style="margin-bottom:0">
         <strong>确认无误后怎么发给我们？</strong><br />
-        请把助手生成的 <strong><code>02_初筛包.zip</code></strong>（或清包后的 <strong><code>02_初筛包_交付版.zip</code></strong>）直接发给我们（苹果 Mac 电脑千万不要自己右键「压缩」，用它生成的这个 zip 就完全不会乱码）。包里面的 <code>客户确认表.xlsx</code> 列出了一些需要您核对的地方，您有空时在「您的选择」一列选好 <strong>保留 / 不用 / 需要修改</strong> 发回给我们就行。
+        请把助手生成的 <strong><code>02_初筛包.zip</code></strong>（或清包后的 <strong><code>02_初筛包_交付版.zip</code></strong>）直接发给我们（苹果 Mac 电脑千万不要自己右键「压缩」，用它生成的这个 zip 就完全不会乱码）。<br />
+        包里的 <code>客户确认表.xlsx</code> 列出了一些需要您核对的问题，您<strong>现在有空可以直接填好</strong>；如果<strong>暂时没时间也没关系</strong>，后面我们正式建立知识库时，也会结合所有文件统一再发一次完整清单请您一起确认。
       </div>
     </section>
 

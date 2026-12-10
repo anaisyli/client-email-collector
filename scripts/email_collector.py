@@ -22,6 +22,7 @@ import argparse
 import glob
 import hashlib
 import imaplib
+import io
 import json
 import mailbox
 import os
@@ -32,6 +33,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timedelta
 from email import message_from_bytes
@@ -43,7 +45,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import urllib.parse
 import urllib.request
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def _tolerant_stdio() -> None:
@@ -85,15 +87,58 @@ DOC_EXTS = {
 }
 
 TRANSACTION_FILENAME_RE = re.compile(
-    r"(?:^|[\s_\-\.(（\[])(?:pi|spi|po|awb|bl|proforma)(?:[\s_\-\.\d)）\]]|$)"
+    r"(?:^|[\s_\-\.(（\[&])(?:pi|spi|po|ci|pl|inv|awb|bl|so|si|proforma)(?:[\s_\-\.\d)）\]&]|$)"
     r"|(?:invoice|payment|remittance|swift|receipt|quotation|quote[\s_\-]?(?:sheet|list|request)?"
     r"|price[\s_\-]?list|packing[\s_\-]?list|purchase[\s_\-]?order|sales[\s_\-]?contract"
-    r"|proforma[\s_\-]?invoice|airway[\s_\-]?bill|bill[\s_\-]?of[\s_\-]?lading|waybill"
-    r"|customs[\s_\-]?declaration|debit[\s_\-]?note|credit[\s_\-]?note|bank[\s_\-]?slip|wire[\s_\-]?transfer)"
-    r"|(?:发票|形式发票|报价单|价格表|采购单|采购订单|订单确认|合同|水单|付款凭证|银行回执|回单"
-    r"|装箱单|提单|运单|空运单|报关单|报关委托|安检申报|物流保函|对账单)",
+    r"|proforma[\s_\-]?invoice|commercial[\s_\-]?invoice|airway[\s_\-]?bill|bill[\s_\-]?of[\s_\-]?lading|waybill"
+    r"|customs(?:[\s_\-]?(?:declaration|clearance|invoice|doc))?|clearance|debit[\s_\-]?note|credit[\s_\-]?note|bank[\s_\-]?slip|wire[\s_\-]?transfer)"
+    r"|(?:发票|形式发票|商业发票|报价单|价格表|采购单|采购订单|订单确认|合同|水单|付款凭证|银行回执|回单"
+    r"|装箱单|箱单|提单|运单|空运单|报关|清关|出货单|发货单|托书|订舱|舱单|草单|核销单|安检申报|物流保函|对账单)",
     re.I,
 )
+
+TRANSACTION_CONTEXT_SUBJECT_RE = re.compile(
+    r"(?:报关单|报关资料|清关资料|清关单据|出口报关|进口报关|装箱单|提单|空运单|订舱|托书|水单|付款凭证|银行回单|对账单|形式发票|商业发票|采购订单"
+    r"|customs[\s_\-]?(?:declaration|clearance)|packing[\s_\-]?list|commercial[\s_\-]?invoice|proforma[\s_\-]?invoice|bill[\s_\-]?of[\s_\-]?lading|airway[\s_\-]?bill|wire[\s_\-]?transfer|remittance[\s_\-]?advice)",
+    re.I,
+)
+
+TRANSACTION_SENDER_ROLE_RE = re.compile(
+    r"(?:^|[\s<\"'(])(?:customs|clearance|shipping|logistics|freight|forwarder|finance|accounting|billing|invoice|ap|ar|treasury)[._\-0-9]*@",
+    re.I,
+)
+
+TRANSACTION_CONTENT_STRONG_TITLE_RE = re.compile(
+    r"(?:中华人民共和国海关(?:出口|进口)货物报关单|海关(?:出口|进口)货物报关单|代理报关委托书"
+    r"|增值税(?:专用|普通)发票|电子发票(?:（普通发票）|（增值税专用发票）)?"
+    r"|银行电子回单|电子回单|付款回单|境内汇款申请书|境外汇款申请书|国内信用证"
+    r"|proforma[\s_\-]?invoice|commercial[\s_\-]?invoice|customs[\s_\-]?declaration"
+    r"|bill[\s_\-]?of[\s_\-]?lading|air[\s_\-]?waybill|packing[\s_\-]?list"
+    r"|purchase[\s_\-]?order|sales[\s_\-]?contract|debit[\s_\-]?note|credit[\s_\-]?note"
+    r"|remittance[\s_\-]?advice|payment[\s_\-]?receipt|statement[\s_\-]?of[\s_\-]?account)",
+    re.I,
+)
+
+TRANSACTION_CONTENT_FIELD_PATTERNS = [
+    re.compile(r"境内发货人|境内收货人", re.I),
+    re.compile(r"境外收货人|境外发货人", re.I),
+    re.compile(r"预录入编号|海关编号|申报单位", re.I),
+    re.compile(r"提运单号|指运港|出境关别|随附单证", re.I),
+    re.compile(r"合同协议号|成交方式", re.I),
+    re.compile(r"单价\s*/\s*总价|价税合计|税额|开票日期", re.I),
+    re.compile(r"发票代码|发票号码", re.I),
+    re.compile(r"收款人账号|付款人账号|收款银行|付款金额", re.I),
+    re.compile(r"\bshipper\b", re.I),
+    re.compile(r"\bconsignee\b", re.I),
+    re.compile(r"\bnotify\s+party\b", re.I),
+    re.compile(r"\bport\s+of\s+(?:loading|discharge)\b", re.I),
+    re.compile(r"\b(?:b/l|awb|invoice|p/?o)\s*(?:no\.?|number|#)\b", re.I),
+    re.compile(r"\bhs\s*code\b|商品编码", re.I),
+    re.compile(r"\bunit\s+price\b", re.I),
+    re.compile(r"\b(?:total\s+amount|grand\s+total)\b", re.I),
+    re.compile(r"\b(?:swift(?:\s+code)?|iban|beneficiary|bank\s+account)\b", re.I),
+    re.compile(r"\bpayment\s+terms\b", re.I),
+]
 
 AUTO_NOTICE_RE = re.compile(
     r"(?:no-?reply|donotreply|mailer-daemon|postmaster|notifications?@|notify@|alert@|security@"
@@ -130,6 +175,86 @@ def parse_keyword_list(raw: Optional[str]) -> List[str]:
     return [p.strip().lower() for p in re.split(r"[,，]+", raw) if p.strip()]
 
 
+def extract_preview_text_from_bytes(filename: str, payload: bytes, max_chars: int = 24000) -> str:
+    """纯内存提取附件前部文本用于单据指纹识别（零第三方强依赖，失败静默返回空串）。"""
+    if not payload:
+        return ""
+    ext = os.path.splitext(filename or "")[1].lower()
+    chunks: List[str] = []
+    total = 0
+
+    def _add(text: str) -> bool:
+        nonlocal total
+        if not text:
+            return False
+        chunks.append(text)
+        total += len(text)
+        return total >= max_chars
+
+    try:
+        if ext in {".xlsx", ".xlsm"}:
+            with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+                names = zf.namelist()
+                targets = []
+                if "xl/sharedStrings.xml" in names:
+                    targets.append("xl/sharedStrings.xml")
+                sheets = sorted(n for n in names if n.startswith("xl/worksheets/sheet") and n.endswith(".xml"))
+                targets.extend(sheets[:2])
+                for name in targets:
+                    raw_xml = zf.read(name)[:512 * 1024]
+                    root = ET.fromstring(raw_xml)
+                    for elem in root.iter():
+                        if elem.text and elem.text.strip():
+                            if _add(elem.text.strip()):
+                                return "\n".join(chunks)[:max_chars]
+        elif ext == ".docx":
+            with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+                if "word/document.xml" in zf.namelist():
+                    raw_xml = zf.read("word/document.xml")[:512 * 1024]
+                    root = ET.fromstring(raw_xml)
+                    for elem in root.iter():
+                        if elem.text and elem.text.strip():
+                            if _add(elem.text.strip()):
+                                return "\n".join(chunks)[:max_chars]
+        elif ext in {".csv", ".tsv", ".txt"}:
+            sample = payload[:32768]
+            for enc in ("utf-8-sig", "gb18030", "latin-1"):
+                try:
+                    return sample.decode(enc)[:max_chars]
+                except Exception:
+                    continue
+        elif ext == ".pdf":
+            try:
+                from pypdf import PdfReader  # type: ignore
+                reader = PdfReader(io.BytesIO(payload))
+                for page in reader.pages[:2]:
+                    txt = page.extract_text() or ""
+                    if _add(txt):
+                        break
+            except Exception:
+                return ""
+    except Exception:
+        return ""
+    return "\n".join(chunks)[:max_chars]
+
+
+def detect_transaction_content(filename: str, payload: Optional[bytes]) -> Optional[str]:
+    """落盘前按文件内容结构指纹识别报关单/发票/提单/箱单/合同/水单（无视文件名）。"""
+    if not payload:
+        return None
+    preview = extract_preview_text_from_bytes(filename, payload)
+    if not preview:
+        return None
+    if TRANSACTION_CONTENT_STRONG_TITLE_RE.search(preview):
+        return "content_transaction_doc"
+    if TECH_DOC_HINT_RE.search(filename or ""):
+        return None
+    hits = sum(1 for pat in TRANSACTION_CONTENT_FIELD_PATTERNS if pat.search(preview))
+    if hits >= 3:
+        return "content_transaction_doc"
+    return None
+
+
 def classify_attachment_skip(
     filename: str,
     kind: str,
@@ -137,8 +262,10 @@ def classify_attachment_skip(
     allowed_exts: Optional[set] = None,
     skip_transaction_docs: bool = False,
     exclude_keywords: Optional[List[str]] = None,
+    subject: str = "",
+    sender: str = "",
 ) -> Optional[str]:
-    """判断普通附件是否按扩展名或文件名黑名单跳过；内嵌图交给 inline 逻辑。"""
+    """判断普通附件是否按扩展名、文件名黑名单或邮件单据上下文跳过；内嵌图交给 inline 逻辑。"""
     if kind != "attachment":
         return None
     if allowed_exts is not None:
@@ -147,6 +274,11 @@ def classify_attachment_skip(
             return "non_doc_ext" if allowed_exts == DOC_EXTS else "ext_filtered"
     if skip_transaction_docs and TRANSACTION_FILENAME_RE.search(filename or ""):
         return "transaction_doc"
+    if skip_transaction_docs and not TECH_DOC_HINT_RE.search(filename or ""):
+        if (subject and TRANSACTION_CONTEXT_SUBJECT_RE.search(subject)) or (
+            sender and TRANSACTION_SENDER_ROLE_RE.search(sender)
+        ):
+            return "transaction_context"
     if exclude_keywords:
         low = (filename or "").lower()
         if any(kw in low for kw in exclude_keywords):
@@ -1199,7 +1331,7 @@ class AttachmentSaver:
             "saved_bytes_eliminated": 0,
         }
 
-    def process(self, atts: List[Dict[str, Any]]) -> None:
+    def process(self, atts: List[Dict[str, Any]], *, subject: str = "", sender: str = "") -> None:
         for att in atts:
             att.setdefault("saved_to", None)
             att.setdefault("saved_name", None)
@@ -1228,7 +1360,11 @@ class AttachmentSaver:
                 allowed_exts=self.allowed_exts,
                 skip_transaction_docs=self.skip_transaction_docs,
                 exclude_keywords=self.exclude_keywords,
+                subject=subject,
+                sender=sender,
             )
+            if not skip_reason and self.skip_transaction_docs and kind == "attachment":
+                skip_reason = detect_transaction_content(att["filename"], att.get("payload"))
             if skip_reason:
                 att["skipped"] = skip_reason
                 self.stats["filtered_count"] += 1
@@ -2228,6 +2364,8 @@ def cmd_search(a) -> None:
                         allowed_exts=allowed_exts,
                         skip_transaction_docs=skip_tx,
                         exclude_keywords=exclude_kws,
+                        subject=r.get("subject", ""),
+                        sender=r.get("from", ""),
                     )
                 r["attachments"] = atts
                 results.append(result_record(r, acc["name"]))
@@ -2250,6 +2388,8 @@ def cmd_search(a) -> None:
                             allowed_exts=allowed_exts,
                             skip_transaction_docs=skip_tx,
                             exclude_keywords=exclude_kws,
+                            subject=r.get("subject", ""),
+                            sender=r.get("from", ""),
                         ) is None:
                             needs_download = True
                             break
@@ -2260,7 +2400,7 @@ def cmd_search(a) -> None:
                             needs_download = True
                             break
                 if not needs_download:
-                    saver.process(atts_meta)
+                    saver.process(atts_meta, subject=r.get("subject", ""), sender=r.get("from", ""))
                     r["attachments"] = atts_meta
                     rec = result_record(r, acc["name"])
                     results.append(rec)
@@ -2292,7 +2432,7 @@ def cmd_search(a) -> None:
             if a.has_attachment and not any(t["kind"] == "attachment" for t in atts):
                 continue
 
-            saver.process(atts)
+            saver.process(atts, subject=r.get("subject", ""), sender=r.get("from", ""))
             r["attachments"] = atts
             if a.save_bodies:
                 save_body_md(a.save_bodies, r)
@@ -2501,7 +2641,7 @@ def cmd_import_local(a) -> None:
                 "attachments": atts,
                 "message_id": mid,
             }
-            saver.process(atts)
+            saver.process(atts, subject=row.get("subject", ""), sender=row.get("from", ""))
             if a.save_bodies:
                 save_body_md(a.save_bodies, row)
             for att in atts:
