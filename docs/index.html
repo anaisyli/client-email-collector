@@ -628,7 +628,7 @@
           <li><label><input type="checkbox" data-check="c1" /><span>第 1 步：两个技能（<strong>client-email-collector</strong> + <strong>prepare-seo-knowledge-materials</strong>）装好可用</span></label></li>
           <li><label><input type="checkbox" data-check="c2" /><span>第 2 步：去前预检完成；已接好客户邮箱（授权码或放到 <code>导出邮件\</code>），试连已查过最早可见日期</span></label></li>
           <li><label><input type="checkbox" data-check="c3" /><span>第 3 步：3.1 先列清单 → 你确认 → 落盘并合并总 <code>mail-manifest.json</code> → 3.2 初筛 → <strong>校验通过</strong></span></label></li>
-          <li><label><input type="checkbox" data-check="c3b" /><span><strong>带离前必做（防误判）</strong>：请客户当面检查 <code>02_初筛包</code>（不想要的直接删掉）→ 运行 <code>finalize_package.py --zip</code> 自动记录删掉的文件、校验通过并打包 → 再拿走 <code>02_初筛包.zip</code></span></label></li>
+          <li><label><input type="checkbox" data-check="c3b" /><span><strong>带离前必做（防误判）</strong>：请客户当面检查 <code>02_初筛包</code>（不想要的直接删掉）→ 运行 <code>finalize_package.py</code> 自动记录删掉的文件并校验通过（需要外发或跨系统传文件时再可选加 <code>--zip</code>）→ 拿走 <code>02_初筛包</code></span></label></li>
           <li><label><input type="checkbox" data-check="c4" /><span>收尾：<strong>清空本机保存的客户授权码</strong></span></label></li>
           <li><label><input type="checkbox" data-check="c5" /><span>收尾：B / D 类<strong>带回处理</strong>（经客户确认允许带走的前提下；不让带的用 <code>--withhold</code> 留在现场）</span></label></li>
           <li><label><input type="checkbox" data-check="c6" /><span>收尾：把 <code>客户确认表.xlsx</code> 发给客户，<strong>收回后才入库</strong></span></label></li>
@@ -875,15 +875,15 @@ verify_package.py 报告 &quot;verified&quot;: true 才算完成（这一步先�
           <li><strong>A / B / D 类文件请客户逐类检查（防模型误判）</strong>：打开 <code>00_总清单.md</code>、<code>原目录对照.md</code> 以及 <code>A-原文保留/</code>、<code>B-待清理/</code>、<code>D-待定/</code> 文件夹，请客户看一下<strong>有没有 WorkBuddy 分类错、实际上不能留下或不允许带走的内容</strong>——看到不想要的，<strong>直接在文件夹里删掉就行</strong>。</li>
           <li><strong>向客户说明 E 类原件的用途（不想要的直接删）</strong>：E 类里的文件<strong>都不会进知识库</strong>，其中特别私密的<strong>财务、合同、账户、客户名单类默认本来就没有复制进初筛包</strong>（只做了文件名登记，可在 <code>客户确认表.xlsx</code> 的第二个工作表「没有带走的文件」里查看核对）。现在包里暂时保留其余 E 类原件，是<strong>怕模型判断失误把有用的资料误排了，方便回头捞回来</strong>；客户可以看一眼，觉得不适合带走的直接删掉就好。</li>
           <li><strong>向客户说明 C 类原件的用途（不想要的直接删，只留知识点）</strong>：C 类真正有用、会进知识库的是<strong>提取出来的知识点</strong>；<code>C-知识点/来源文件/</code> 里的原件<strong>不会进知识库</strong>，只是留一个备份，方便后面调用知识点发现疑问时能回查是否准确。如果客户觉得原件不合适带出，直接把 <code>来源文件/</code> 里的文件（或整个 <code>来源文件</code> 文件夹）删掉就好，只留知识点即可。</li>
-          <li><strong>检查/删完后，跑下面这句自动记录、校验并打包成防乱码 zip</strong>（无论删没删文件都跑这一句）：</li>
+          <li><strong>检查/删完后，跑下面这句自动记录删掉的文件并校验通过（是否打 zip 可选）</strong>：直接 U 盘拷走文件夹就不用加 <code>--zip</code>；需要网盘/微信发给同事，或 MacBook 发给 Windows 时，顺手加上 <code>--zip</code> 即可：</li>
         </ol>
         <div class="prompt-box">
-          <div class="prompt-bar"><span>复制发送 · 3.3 客户检查完后：自动记录删掉的文件、校验并打 zip</span><button class="copy-btn" type="button">复制</button></div>
+          <div class="prompt-bar"><span>复制发送 · 3.3 客户检查完后：自动记录删掉的文件并校验（--zip 按需可选）</span><button class="copy-btn" type="button">复制</button></div>
           <pre data-template="客户已经检查完 D:\SEO-Runs\&lt;项目名&gt;\02_初筛包 了（不想带走的文件已经直接在文件夹里删掉了）。
 请用 prepare-seo-knowledge-materials 运行 finalize_package.py：
-python scripts/finalize_package.py D:\SEO-Runs\&lt;项目名&gt;\02_初筛包 --extract-status D:\SEO-Runs\&lt;项目名&gt;\_working\extract-status.json --zip
-（如有 mail-candidates.jsonl 请一并传 --mail-candidates；不要修改原始资料源文件。）
-自动记录删掉的文件、同步更新清单和客户确认表，确认 verified 为 true 后，把已记录的删除文件数和最终 02_初筛包.zip 路径告诉我。"></pre>
+python scripts/finalize_package.py D:\SEO-Runs\&lt;项目名&gt;\02_初筛包 --extract-status D:\SEO-Runs\&lt;项目名&gt;\_working\extract-status.json
+（如有 mail-candidates.jsonl 请一并传 --mail-candidates；如果需要打防乱码 zip 方便跨系统/线上发送再加 --zip，直接拷走文件夹可不加；不要修改原始资料源文件。）
+自动记录删掉的文件、同步更新清单和客户确认表，确认 verified 为 true 后把已记录的删除文件数告诉我。"></pre>
         </div>
 
         <h3 id="step3-4">3.4 交付：拿走经客户复核的 <code>02_初筛包</code>（跨系统发包请用 <code>--zip</code>）</h3>
@@ -933,8 +933,8 @@ python scripts/finalize_package.py D:\SEO-Runs\&lt;项目名&gt;\02_初筛包 --
               <tr><th>客户复核结果</th><th>怎么做</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>确认允许带走</strong></td><td>检查完直接跑 3.3 的 <code>finalize_package.py --zip</code>，校验并打成防乱码 zip 带回公司，由知识库运营人员专门清洗</td></tr>
-              <tr><td><strong>A / B / D 或 E / C 里有不想带走的文件</strong></td><td><strong>直接在 <code>02_初筛包</code> 文件夹里删掉</strong>，然后跑 3.3 的 <code>finalize_package.py --zip</code> 自动记录删掉的文件、更新清单与确认表第二页，校验通过后打成 zip 带走</td></tr>
+              <tr><td><strong>确认允许带走</strong></td><td>检查完没删任何文件可直接带走 <code>02_初筛包</code> 文件夹（如需打防乱码 zip 再可选加 <code>--zip</code>）</td></tr>
+              <tr><td><strong>A / B / D 或 E / C 里有不想带走的文件</strong></td><td><strong>直接在 <code>02_初筛包</code> 文件夹里删掉</strong>，然后跑 3.3 的 <code>finalize_package.py</code> 自动记录删掉的文件、更新清单与确认表第二页并校验通过（需要打 zip 时再可选加 <code>--zip</code>）</td></tr>
             </tbody>
           </table>
         </div>

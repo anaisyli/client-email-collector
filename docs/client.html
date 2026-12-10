@@ -509,7 +509,7 @@
         <li><label><input type="checkbox" data-check="k0" /><span>准备：装好 WorkBuddy 整理工具（首次做 1 次）</span></label></li>
         <li><label><input type="checkbox" data-check="k1" /><span>第 1 步：接好邮箱（授权码或本地导出文件）</span></label></li>
         <li><label><input type="checkbox" data-check="k2" /><span>第 2 步：看完清单体检，选好方案完成下载</span></label></li>
-        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：自动分类 → 打开文件夹检查（不想要的直接删）→ 打包成 <code>02_初筛包.zip</code> 发给我们</span></label></li>
+        <li><label><input type="checkbox" data-check="k3" /><span>第 3 步：自动分类 → 打开文件夹检查（不想要的直接删）→ 记录更新（如需打包发给我们则顺手打 zip）</span></label></li>
         <li><label><input type="checkbox" data-check="k4" /><span>第 4 步：清空临时授权码</span></label></li>
       </ul>
     </section>
@@ -627,15 +627,15 @@
         4. <strong><code>客户确认表.xlsx</code></strong>：里面列出了一些待确认的问题，<strong>现在有空可以直接填；暂时没时间也没关系</strong>，后面我们正式建知识库时，会结合所有文件统一再问您一遍。
       </div>
 
-      <p><strong>第三步：检查完（无论删没删文件），发下面这句，助手会自动记录您删掉的文件并打成不会乱码的 zip：</strong></p>
+      <p><strong>第三步：检查/删完后，发下面这句自动记录删掉的文件并完成校验（是否打成 zip 按需可选）：</strong></p>
       <div class="prompt-box">
-        <div class="prompt-bar"><span>复制发送给 WorkBuddy · ② 记录删掉的文件并打包成 zip</span><button class="copy-btn" type="button">复制</button></div>
+        <div class="prompt-bar"><span>复制发送给 WorkBuddy · ② 记录删掉的文件并完成校验（如需打 zip 可保留括号里那句）</span><button class="copy-btn" type="button">复制</button></div>
         <pre data-template="我已经检查完 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包 里的文件了（不想要的已经直接删掉了）。
-请用 prepare-seo-knowledge-materials 的 finalize_package.py 自动记录我删掉的文件、同步更新清单和确认表，校验通过后打包成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包.zip，把 zip 文件位置发给我。"></pre>
+请用 prepare-seo-knowledge-materials 的 finalize_package.py 自动记录我删掉的文件、同步更新清单和确认表并完成校验（如果我需要打包发人，再顺手加 --zip 生成防乱码的 D:\SEO-Runs\&lt;公司简称&gt;\02_初筛包.zip；不需要打包就只更新文件夹即可）。"></pre>
       </div>
       <div class="callout info" style="margin-bottom:0">
         <strong>怎么发给我们？</strong><br />
-        把助手最后生成的 <strong><code>02_初筛包.zip</code></strong> 直接发给我们即可（苹果 Mac 电脑千万不要自己右键「压缩」，用助手生成的这个 zip 就完全不会乱码）。
+        如果当面 U 盘拷走，直接拷走检查好的 <strong><code>02_初筛包</code> 文件夹</strong>即可，不用打 zip；如果要通过微信、网盘或邮件发给我们（尤其是苹果 Mac 电脑发给 Windows），让助手加上 <code>--zip</code> 生成 <strong><code>02_初筛包.zip</code></strong> 发过来（千万不要用 Mac 右键自带的「压缩」，否则容易乱码）。
       </div>
     </section>
 
