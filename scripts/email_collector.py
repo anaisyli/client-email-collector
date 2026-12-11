@@ -564,7 +564,8 @@ def match_mx_provider(mx_hosts: List[str]) -> Optional[Dict[str, Any]]:
             "route": "auth_code",
             "card": "卡片 3 · 阿里邮箱 / 钉钉企业邮箱",
             "manual_host_required": True,
-            "notes": "管理员先在域管后台「安全 → 账号安全 → 访问策略」把该账号加为「三方客户端访问策略」例外（5 分钟生效）；"
+            "notes": "先确认是否为阿里企业邮箱免费版（新开通或此前未开过协议的免费版官方已停用 IMAP/POP/SMTP，本工具和 Foxmail 等三方客户端均无法连接；如不升级付费版，请改在网页端按关键词/附件手动下载重点资料放入原始资料）。"
+                     "付费版（或已开通协议的老免费版）：管理员先在域管后台「安全 → 账号安全 → 访问策略」把该账号加为「三方客户端访问策略」例外（5 分钟生效）；"
                      "员工生成「三方客户端安全密码」；IMAP 收取邮件范围改成全部。香港用 imaphk.qiye.aliyun.com，信创版用 imap.xc.aliyun.com。",
         }
     if "exmail.qq.com" in joined or "mxbiz1.qq.com" in joined or "mxbiz2.qq.com" in joined:
